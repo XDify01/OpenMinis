@@ -14,6 +14,9 @@ of those packages, and adjusts what PRoot needs:
     dropped, except paths another kept package also owns. A candidate that a
     kept package still depends on is kept, so the pacman database stays
     consistent (`pacman -Qk` / `-Dk` see no broken dependencies).
+  * tzdata, ca-certificates* and p11-kit are never removed (PROTECTED): the
+    app syncs /etc/localtime to the phone's zone and adds the phone's user CA
+    certificates as trust anchors.
   * /boot contents, kernel modules and firmware left behind are dropped.
   * /etc/pacman.conf: DownloadUser is commented out, DisableSandbox is set
     (pacman's download sandbox calls setuid/landlock, which fail under
@@ -54,6 +57,13 @@ REMOVE_CANDIDATES = [
     "cryptsetup", "dosfstools", "net-tools",
 ]
 
+# Packages never removed, even when a --remove pattern matches them: the app
+# relies on them at runtime. tzdata: the guest's /etc/localtime follows the
+# phone's zone (GuestTimezone.kt). ca-certificates*, p11-kit: the phone's user
+# CAs go in as trust anchors and update-ca-trust rebuilds the bundle
+# (GuestCaCertificates.kt).
+PROTECTED = ["tzdata", "ca-certificates", "ca-certificates-*", "p11-kit"]
+
 # Paths dropped whoever owns them (prefix match on the normalised name).
 DROP_PREFIXES = [
     "boot/",
@@ -72,6 +82,7 @@ REQUIRED = [
     "usr/bin/awk", "usr/bin/base64", "usr/bin/stty", "usr/bin/pacman",
     "usr/bin/pacman-key", "usr/bin/gpg", "usr/bin/curl", "usr/lib/ld-linux-aarch64.so.1",
     "etc/pacman.conf", "etc/pacman.d/mirrorlist", "usr/share/pacman/keyrings/archlinuxarm.gpg",
+    "usr/share/zoneinfo/UTC", "usr/bin/update-ca-trust", "usr/bin/trust",
 ]
 
 LOCAL_DB = "var/lib/pacman/local/"
@@ -140,7 +151,8 @@ def read_local_db(source):
 
 def plan_removal(pkgs, extra_remove, keep):
     patterns = REMOVE_CANDIDATES + list(extra_remove)
-    removed = {n for n in pkgs if any(fnmatch.fnmatchcase(n, p) for p in patterns) and n not in keep}
+    removed = {n for n in pkgs if any(fnmatch.fnmatchcase(n, p) for p in patterns) and n not in keep
+               and not any(fnmatch.fnmatchcase(n, p) for p in PROTECTED)}
     kept_for_deps = {}
     changed = True
     while changed:

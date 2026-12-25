@@ -331,7 +331,8 @@ internal class FreshProcessShell(
         if (PRootKernel.prootLoader32Path.isNotEmpty()) env["PROOT_LOADER_32"] = PRootKernel.prootLoader32Path
         env["TERM"] = "dumb"
         env["PS1"] = ""
-        env["TZ"] = PRootKernel.posixTz()
+        // Re-syncs /etc/localtime first if the phone changed zone since the last spawn.
+        env["TZ"] = PRootKernel.currentGuestTz()
         if (debugOffload) env["MINIS_NOFF_DEBUG"] = "1"
         env["MINIS_CHAT_SESSION_ID"] = sessionId
         for ((k, v) in PRootKernel.customEnvironment) env[k] = v
