@@ -2,7 +2,7 @@
 
 Minis ships a full Linux sandbox inside the app, so a first build is not just
 "open the project and press Run": the native dependencies (iSH on iOS, PRoot on
-Android, FFmpeg, LAME) and the Alpine rootfs are **built from source by the
+Android, FFmpeg, LAME) and the Linux rootfs (Alpine on iOS, Arch Linux ARM on Android) are **built from source by the
 scripts in `deps/`**, not committed as binaries. Budget ~30–60 minutes for the
 first build; afterwards the artifacts are cached on disk and normal builds are
 fast.
@@ -176,7 +176,7 @@ image.
 
 ```sh
 ./deps/build_proot.sh              # → assets/proot-aarch64, jniLibs/arm64-v8a/*.so
-./scripts/prepare_android_sandbox.sh   # → assets/alpine-minirootfs.tar.gz
+./scripts/prepare_android_sandbox.sh   # → assets/archlinuxarm-rootfs.tar.gz
 ./deps/build_rclone_android.sh     # → deps/build/rclone/rclone.aar
 mkdir -p src/android/app/libs && cp deps/build/rclone/rclone.aar src/android/app/libs/
 ```
@@ -189,7 +189,7 @@ mkdir -p src/android/app/libs && cp deps/build/rclone/rclone.aar src/android/app
 
   The loaders are required, not optional. Android 10+ enforces W^X for
   `untrusted_app`: nothing labelled `app_data_file` — which includes the whole
-  extracted Alpine rootfs under the app's `files/` dir — can ever be executed.
+  extracted rootfs under the app's `files/` dir — can ever be executed.
   Only `nativeLibraryDir`, populated from `lib/**/*.so` in the APK, is
   executable, so the loader lives there and maps guest binaries itself instead
   of relying on the kernel's `execve`. (proot can normally extract an embedded
@@ -200,8 +200,20 @@ mkdir -p src/android/app/libs && cp deps/build/rclone/rclone.aar src/android/app
   Artifacts are **not** byte-identical across NDK releases; the loader's code
   differs between toolchain generations. Functionally equivalent — don't expect
   checksums to match someone else's build.
-- **`prepare_android_sandbox.sh`** downloads the Alpine aarch64 minirootfs into
-  `assets/`.
+- **`prepare_android_sandbox.sh`** builds the Android guest, **Arch Linux ARM
+  aarch64**. It downloads the official `ArchLinuxARM-aarch64-latest.tar.gz`
+  (~600 MB, cached in `deps/.cache/archlinuxarm/`, md5-checked, signature
+  checked when `gpg` has the Arch Linux ARM build key), then
+  `scripts/build_archlinuxarm_rootfs.py` copies it into
+  `assets/archlinuxarm-rootfs.tar.gz` without the kernel, firmware, boot and
+  network-daemon packages (removed as `pacman -R` would, so the pacman
+  database stays consistent) and with `pacman.conf` set up for PRoot
+  (`DisableSandbox`, no `DownloadUser`, no `CheckSpace`). It needs `python3`
+  and `curl`; no root, no extraction to disk, so it runs the same on Linux,
+  macOS, WSL and MSYS2. `ALARM_TARBALL=/path/to.tar.gz` uses a local tarball,
+  `ALARM_REFRESH=1` rebuilds from a fresh download. The pacman signing keyring
+  is created on the device the first time pacman runs. (iOS still uses the
+  Alpine rootfs from `deps/prepare_alpine_rootfs.sh`.)
 - **`build_rclone_android.sh`** binds rclone with gomobile into an `.aar` for
   the backup feature's remote destinations. It needs `ANDROID_NDK_HOME` (or
   `ANDROID_HOME`) set, and it writes to `deps/build/rclone/`; Gradle reads the

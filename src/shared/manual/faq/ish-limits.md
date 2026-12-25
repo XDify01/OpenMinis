@@ -1,5 +1,5 @@
 # Shell 环境限制 / shell environment limits
-keywords: <!--@platform ios,macos,windows-->iSH, <!--@end--><!--@platform android-->PRoot, <!--@end-->Alpine, shell, BusyBox, ash, bash, bashism, apk, pip, 编译失败, musl, wheel, numpy, matplotlib, Agg, Java, JDK, rg, ripgrep, grep 慢, 后台服务, background server, 1000 字符, globstar, 沙箱, rootfs, 重置 rootfs, 存储占用<!--@platform ios,macos-->, JAVA_TOOL_OPTIONS, SIGPIPE, UDP, ping, 并发, concurrency, 并行, 同时运行, 上限, 排队, 子代理, ssh, tmux, screen, 远程服务器, VPS, 重活, esbuild, wrangler, workerd, glibc, ENOENT, No such file or directory, ip addr, ifconfig, ip route, 卡住, hang, 代理, 系统代理, ALL_PROXY, TUN, Fake-IP<!--@end--><!--@platform windows-->, SIGPIPE, WSL<!--@end-->
+keywords: <!--@platform ios,macos,windows-->iSH, Alpine, BusyBox, ash, apk, musl, <!--@end--><!--@platform android-->PRoot, Arch Linux ARM, pacman, glibc, pacman-key, keyring, <!--@end-->shell, bash, bashism, pip, 编译失败, wheel, numpy, matplotlib, Agg, Java, JDK, rg, ripgrep, grep 慢, 后台服务, background server, 1000 字符, globstar, 沙箱, rootfs, 重置 rootfs, 存储占用<!--@platform ios,macos-->, JAVA_TOOL_OPTIONS, SIGPIPE, UDP, ping, 并发, concurrency, 并行, 同时运行, 上限, 排队, 子代理, ssh, tmux, screen, 远程服务器, VPS, 重活, esbuild, wrangler, workerd, glibc, ENOENT, No such file or directory, ip addr, ifconfig, ip route, 卡住, hang, 代理, 系统代理, ALL_PROXY, TUN, Fake-IP<!--@end--><!--@platform windows-->, SIGPIPE, WSL<!--@end-->
 kind: faq
 platform: ios,macos,android,windows
 source: src/ios/Agent/Chat/AIChatViewModel+SystemPrompt.swift, src/ios/Agent/Chat/ChatLifecycleSupport.swift, deps/ish/fs/netlink.c, src/ios/iSH/ISHShellExecutor.m, src/ios/iSH/RootfsManager.swift, src/shared/network/README.md, src/android/app/src/main/java/com/openminis/app/sandbox/RootfsManager.kt, src/android/app/src/main/java/com/openminis/app/sandbox/PersistentShell.kt, src/windows/crates/minis-shell/src/ish, src/windows/crates/minis-shell/src/shell/on_demand_bash.rs
@@ -14,22 +14,32 @@ The shell is iSH: emulated Linux, Alpine. For native Linux tools the user's own 
 - Default shell is BusyBox ash. Bash syntax is detected and run under bash on demand; globstar (`**`) has no fallback — use rg.
 <!--@end-->
 <!--@platform android-->
-The shell is PRoot: Alpine Linux, `/bin/sh` is BusyBox.
-- Bash syntax (arrays, [[ ]], (( )), {1..9}) may fail in sh: `apk add bash` once, then `bash -c '...'` or a script with `#!/bin/bash`.
+The shell is PRoot: Arch Linux ARM (aarch64, glibc), `/bin/sh` is bash in POSIX mode.
+- Bash syntax (arrays, [[ ]], (( )), {1..9}) works; globstar (`**`) is off — use rg.
+- Packages: `pacman -Syu --needed --noconfirm <pkg>` (sync and full upgrade together; never `pacman -Sy` alone). Search: `pacman -Ss <term>`. Which package has a command: `pacman -Fy` once, then `pacman -F <cmd>`. The first pacman run sets up the signing keyring (a few seconds).
+- Not part of the base system: python, git, wget, vim, less — install them with pacman.
 <!--@end-->
 - One shell_execute command ≤ 1000 characters; write longer scripts with file_write and run the file.
 - Write file contents with file_write / file_edit, not echo / heredoc (heredocs do work).
+<!--@platform ios,macos,windows-->
 - Python: many PyPI packages have no musl wheel and fail to build. `apk search py3-<name>`, then `apk add py3-numpy py3-pandas py3-matplotlib py3-pillow py3-scipy py3-requests`. pip only for pure-Python packages. matplotlib: `matplotlib.use('Agg')` (no display).
+<!--@end-->
+<!--@platform android-->
+- Python: PyPI's manylinux aarch64 wheels work here, so `pip install` usually does (first `pacman -Syu --needed --noconfirm python python-pip`). Arch packages are an alternative: `pacman -Ss python-<name>`, e.g. python-numpy python-pandas python-matplotlib python-pillow python-scipy. matplotlib: `matplotlib.use('Agg')` (no display).
+- Java: `pacman -Syu --needed --noconfirm jdk21-openjdk` (jdk17-openjdk / jdk11-openjdk / jdk8-openjdk too).
+<!--@end-->
+<!--@platform ios,macos,windows-->
 - Java: `apk add openjdk21-jdk` (17 / 11 / 8 too).<!--@platform ios,macos--> Every JVM prints `Picked up JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1` on stderr — expected.<!--@end-->
+<!--@end-->
 <!--@platform ios,macos,windows-->
 - Background servers: each shell_execute is its own process; redirect output or the server dies with SIGPIPE: `python3 -m http.server 8765 > /dev/null 2>&1 &`.
 <!--@end-->
-- Search: `rg` (install once: `apk add ripgrep`); it is much faster than busybox `grep -r`<!--@platform ios,macos--> (85-174 s vs 1.5-2.9 s on one iPhone 11 test)<!--@end-->.
+- Search: `rg` (install once: <!--@platform ios,macos,windows-->`apk add ripgrep`<!--@end--><!--@platform android-->`pacman -Syu --needed --noconfirm ripgrep`<!--@end-->); it is much faster than `grep -r`<!--@platform ios,macos--> (85-174 s vs 1.5-2.9 s on one iPhone 11 test)<!--@end-->.
 - Search user files under /var/minis first, not the whole filesystem.
 <!--@platform ios,macos-->
 - Network: inbound connections and ping are not supported (config/network-tailscale.md).
 <!--@end-->
-- Reset Rootfs (Settings → `minis://settings/rootfs`): reinstalls Alpine — apk/pip installs and files outside /var/minis are gone; /var/minis data stays.
+- Reset Rootfs (Settings → `minis://settings/rootfs`): reinstalls <!--@platform ios,macos,windows-->Alpine — apk/pip<!--@end--><!--@platform android-->Arch Linux ARM — pacman/pip<!--@end--> installs and files outside /var/minis are gone; /var/minis data stays.<!--@platform android--> Updating from a build that shipped Alpine replaces the old rootfs the same way, but keeps /root.<!--@end-->
 <!--@platform ios,macos-->
 - crontab / at / nohup loops stop when the app is suspended; use minis-scheduled (runs while the app runs) instead.
 <!--@end-->

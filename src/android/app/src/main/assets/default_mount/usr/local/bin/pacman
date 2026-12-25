@@ -1,0 +1,29 @@
+#!/bin/sh
+# Auto-installed by MinisApp (assets/default_mount), rewritten on every boot.
+#
+# The shipped Arch Linux ARM rootfs has no pacman signing keyring on purpose:
+# each install creates its own keys instead of sharing one from the image.
+# This wrapper sets the keyring up on the first pacman run that needs it,
+# then runs the real pacman with the same arguments. Call /usr/bin/pacman to
+# bypass it.
+keyring=/etc/pacman.d/gnupg
+marker="$keyring/.minis-keyring-ready"
+
+case "${1:-}" in
+    ""|-Q*|-V|--version|-h|--help|-T*) exec /usr/bin/pacman "$@" ;;
+esac
+
+if [ ! -e "$marker" ]; then
+    echo "minis: setting up the pacman signing keyring (first run, a few seconds)..." >&2
+    if /usr/bin/pacman-key --init >/dev/null 2>&1 &&
+        /usr/bin/pacman-key --populate archlinuxarm >/dev/null 2>&1; then
+        : > "$marker"
+    else
+        echo "minis: keyring setup failed; run 'pacman-key --init && pacman-key --populate archlinuxarm' to see why." >&2
+    fi
+    # pacman-key leaves a gpg-agent behind; stop it so it does not outlive
+    # the command.
+    gpgconf --homedir "$keyring" --kill all >/dev/null 2>&1
+fi
+
+exec /usr/bin/pacman "$@"

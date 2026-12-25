@@ -5,7 +5,7 @@ platform: ios,macos,android,windows
 source: src/shared/manual/README.md
 Read-only built-in manual about Minis itself on this device. Search, don't browse:
 `rg -il '<keyword>' /var/minis/docs` · errors: `rg -F '<exact text>' /var/minis/docs/errors` · keywords: `rg -i '<word>' /var/minis/docs/INDEX.md`
-(no rg? `apk add ripgrep` once). Options of a command: run `<cmd> --help` - it beats any page here.
+(no rg? <!--@platform ios,macos,windows-->`apk add ripgrep`<!--@end--><!--@platform android-->`pacman -Syu --needed --noconfirm ripgrep`<!--@end--> once). Options of a command: run `<cmd> --help` - it beats any page here.
 
 | 关键词 / keywords | file |
 |---|---|
@@ -29,7 +29,7 @@ Read-only built-in manual about Minis itself on this device. Search, don't brows
 | minis:// 设置链接, deeplink 路由; 怎么写 deeplink | deeplinks/routes.md, deeplinks/writing-rules.md |
 <!--@platform ios,macos-->| 快捷指令, Shortcuts, 捷径, 自动化, 定时到点跑 prompt; iCTRL, 手机控制, 控制 iPhone; 签名/编译 iOS, ipatool | recipes/shortcuts.md, recipes/ictrl-phone-control.md, recipes/ios-dev-in-minis.md |
 <!--@end-->| 报错: file_write/file_edit; 挂载/只读/EROFS; minis-config, exit 124/125/126 | errors/tool-errors.md, errors/mounts.md, errors/config-errors.md |
-| <!--@platform ios,macos,windows-->iSH<!--@end--><!--@platform android-->PRoot<!--@end--> 限制, apk, pip, 后台服务, rg | faq/ish-limits.md |
+| <!--@platform ios,macos,windows-->iSH<!--@end--><!--@platform android-->PRoot<!--@end--> 限制, <!--@platform ios,macos,windows-->apk<!--@end--><!--@platform android-->pacman<!--@end-->, pip, 后台服务, rg | faq/ish-limits.md |
 | 本平台有什么, 能力, 不可用, platform; 关键词总表 | platforms.md, INDEX.md |
 
 Every page starts with title / keywords / kind / platform / source. Regenerate: `python3 scripts/manual/gen_manual.py` (repo); version in VERSION.

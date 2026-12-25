@@ -1,5 +1,6 @@
-# Interactive ash configuration
-# Sourced via ENV=$HOME/.ashrc set in /etc/profile.d/minis.sh.
+# Interactive shell configuration
+# Sourced via ENV=$HOME/.ashrc set in /etc/profile.d/minis.sh, by /bin/sh
+# (bash in POSIX mode on the Arch Linux ARM rootfs).
 
 # Common quality-of-life aliases.
 alias ll='ls -alF'

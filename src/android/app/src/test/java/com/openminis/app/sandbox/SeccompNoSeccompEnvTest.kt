@@ -52,7 +52,7 @@ class SeccompNoSeccompEnvTest {
 
     @Test
     fun `probe passes only on a clean run that printed tmp`() {
-        assertTrue(SeccompFallbackPolicy.probePasses(0, "/tmp\napk-tools 2.14.6, compiled for aarch64."))
+        assertTrue(SeccompFallbackPolicy.probePasses(0, "/tmp\n .--.                  Pacman v7.0.0 - libalpm v15.0.0"))
         assertTrue(SeccompFallbackPolicy.probePasses(0, "/tmp"))
         assertFalse(SeccompFallbackPolicy.probePasses(2, "sh: cd: can't cd to /tmp: Function not implemented"))
         assertFalse(SeccompFallbackPolicy.probePasses(0, "/tmp\nError loading shared library libssl.so.3: Function not implemented"))

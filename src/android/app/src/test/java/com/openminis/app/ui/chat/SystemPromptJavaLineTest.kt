@@ -17,10 +17,10 @@ class SystemPromptJavaLineTest {
 
     @Test
     fun `the JDK line follows the Python note once and mentions no JAVA_TOOL_OPTIONS`() {
-        val line = "- Java: install a JDK with `apk add openjdk21-jdk` (openjdk17-jdk / openjdk11-jdk / openjdk8 for older projects). " +
+        val line = "- Java: install a JDK with `pacman -Syu --needed --noconfirm jdk21-openjdk` (jdk17-openjdk / jdk11-openjdk / jdk8-openjdk for older projects). " +
             "JDK 8's javac needs the `-d` output directory to exist.\n"
         assertEquals(1, vm.split(line).size - 1)
-        val python = vm.indexOf("- Python packages: many PyPI packages")
+        val python = vm.indexOf("- Python packages: most PyPI packages")
         val java = vm.indexOf(line)
         assertTrue(python in 0 until java)
         assertFalse(vm.substring(python, java).contains("\n- "))

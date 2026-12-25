@@ -351,7 +351,7 @@
     <string name="settings_env_vars">متغيرات البيئة</string>
     <string name="settings_env_vars_subtitle">متغيرات تُضاف إلى البيئة المعزولة</string>
     <string name="settings_section_storage">التخزين</string>
-    <string name="settings_storage_subtitle">إدارة rootfs الخاص بـ Alpine Linux وتصفّح الملفات</string>
+    <string name="settings_storage_subtitle">إدارة rootfs الخاص بـ Arch Linux ARM وتصفّح الملفات</string>
     <string name="settings_section_permissions">الأذونات</string>
     <string name="settings_permissions_subtitle">التحكم في وصول الوكيل إلى الميزات الحساسة للخصوصية</string>
     <string name="settings_section_logs">السجلات</string>
@@ -1102,7 +1102,7 @@
     <string name="rootfs_result_section">النتيجة</string>
     <string name="rootfs_info_section">معلومات</string>
     <string name="rootfs_about_title">حول Rootfs</string>
-    <string name="rootfs_about_description">يحتوي Rootfs على نظام ملفات Alpine Linux الذي تستخدمه البيئة المعزولة. ستؤدي إعادة التعيين إلى حذف كل البيانات والعودة إلى حالة المصنع.</string>
+    <string name="rootfs_about_description">يحتوي Rootfs على نظام ملفات Arch Linux ARM الذي تستخدمه البيئة المعزولة. ستؤدي إعادة التعيين إلى حذف كل البيانات والعودة إلى حالة المصنع.</string>
     <string name="rootfs_about_operations">إعادة التعيين: حذف كل شيء | النسخ الاحتياطي: حفظ المجلد \u200E/root | الاستعادة: استرجاع البيانات المحفوظة</string>
     <string name="rootfs_reset_confirm_title">إعادة تعيين Rootfs؟</string>
     <string name="rootfs_reset_confirm_message">سيؤدي هذا إلى حذف Rootfs بالكامل. ستُفقد كل البيانات.</string>

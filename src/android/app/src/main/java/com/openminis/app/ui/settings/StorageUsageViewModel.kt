@@ -110,7 +110,7 @@ internal object SessionStorageRows {
  * The screen used to keep its numbers in `remember` state and measure in
  * `LaunchedEffect(Unit)`. Navigation Compose disposes a destination's
  * composition when another screen is pushed on top, so every return from a
- * session's detail page re-ran the whole scan: the Alpine rootfs walk, the
+ * session's detail page re-ran the whole scan: the rootfs walk, the
  * database, logs, and every session's workspace plus the media tree. Clearing
  * logs re-ran it too.
  *
@@ -235,7 +235,7 @@ internal class StorageUsageViewModel(
      * so the overview rows still add up to the rootfs.
      */
     private fun measureShell(): Pair<Long, Long> {
-        val rootfs = SessionStorage.directorySize(File(appContext.filesDir, "alpine-rootfs"))
+        val rootfs = SessionStorage.directorySize(com.openminis.app.sandbox.RootfsManager.rootfsDir(appContext))
         val tmp = ShellTempCleaner.size(ShellTempCleaner.tmpDir(appContext))
         return (rootfs - tmp).coerceAtLeast(0L) to tmp
     }

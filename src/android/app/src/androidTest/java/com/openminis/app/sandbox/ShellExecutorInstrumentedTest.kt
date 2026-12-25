@@ -289,7 +289,7 @@ class ShellExecutorInstrumentedTest {
 
     private fun canBoot(): Boolean {
         return try {
-            context.assets.open("alpine-minirootfs.tar.gz").use { }
+            context.assets.open("archlinuxarm-rootfs.tar.gz").use { }
             context.assets.open("proot-aarch64").use { }
             true
         } catch (_: Exception) {

@@ -15,6 +15,7 @@ class SeccompEnosysStormTest {
     private val cdFail = "sh: cd: can't cd to /root: Function not implemented"
     private val pwdFail = "pwd: getcwd: Function not implemented"
     private val apkFail = "Error loading shared library libssl.so.3: Function not implemented (needed by /sbin/apk)"
+    private val pacmanFail = "pacman: error while loading shared libraries: libssl.so.3: cannot open shared object file: Function not implemented"
     private val weakFail = "inotifywait: Function not implemented"
     private val pythonEnosys = "OSError: [Errno 38] Function not implemented"
 
@@ -25,6 +26,11 @@ class SeccompEnosysStormTest {
         assertEquals(EnosysEvidence.STRONG, SeccompFallbackPolicy.enosysEvidence(2, cdFail))
         assertEquals(EnosysEvidence.STRONG, SeccompFallbackPolicy.enosysEvidence(1, pwdFail))
         assertEquals(EnosysEvidence.STRONG, SeccompFallbackPolicy.enosysEvidence(127, apkFail))
+    }
+
+    @Test
+    fun `glibc's loader wording is strong evidence too`() {
+        assertEquals(EnosysEvidence.STRONG, SeccompFallbackPolicy.enosysEvidence(127, pacmanFail))
     }
 
     @Test
@@ -140,14 +146,14 @@ class SeccompEnosysStormTest {
 
     @Test
     fun `read-only commands may be re-run`() {
-        for (c in listOf("cd /root && pwd", "pwd", "apk --version", "ls -la /usr/lib | head", "readlink /proc/self/cwd", "apk info -e curl")) {
+        for (c in listOf("cd /root && pwd", "pwd", "pacman --version", "ls -la /usr/lib | head", "readlink /proc/self/cwd", "pacman -Qi curl", "pacman -Ss ripgrep")) {
             assertTrue(c, SeccompFallbackPolicy.isSafeToRerun(c, cdFail))
         }
     }
 
     @Test
     fun `commands that change things are not re-run`() {
-        for (c in listOf("mkdir x && cd x", "apk add curl", "apk update", "rm -rf build", "make", "pip install foo", "gradle build")) {
+        for (c in listOf("mkdir x && cd x", "pacman -S curl", "pacman -Syu", "pacman -Sy", "pacman -Ss foo -y", "rm -rf build", "make", "pip install foo", "gradle build")) {
             assertFalse(c, SeccompFallbackPolicy.isSafeToRerun(c, cdFail))
         }
     }
@@ -163,6 +169,8 @@ class SeccompEnosysStormTest {
     fun `a command that never started may be re-run whatever it is`() {
         // musl's loader refused to start the program: main() never ran.
         assertTrue(SeccompFallbackPolicy.isSafeToRerun("apk add curl", apkFail))
+        // glibc's loader refused to start the program.
+        assertTrue(SeccompFallbackPolicy.isSafeToRerun("pacman -S curl", pacmanFail))
     }
 
     @Test

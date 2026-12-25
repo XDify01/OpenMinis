@@ -37,7 +37,6 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - alarm: cli/android-alarm.md
 - all_proxy: config/envvars.md, config/network-tailscale.md
 - allow writes: concepts/mounts.md, errors/mounts.md
-- alpine: faq/ish-limits.md
 - android: cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, faq/backup-restore.md, platforms.md
 - android-: cli/_map.md
 - android-a11y-cli: cli/android-a11y-cli.md
@@ -57,11 +56,10 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - android-weather: cli/android-weather.md
 - api key: config/envvars.md, config/providers.md, faq/backup-restore.md
 - apikey: config/providers.md
-- apk: faq/ish-limits.md
 - app killed: cli/minis-scheduled.md
 - app 被杀: cli/minis-scheduled.md
 - appendv1suffix: config/providers.md
-- ash: faq/ish-limits.md
+- arch linux arm: faq/ish-limits.md
 - asr: config/image-voice-video.md
 - attachments: concepts/directories.md
 - auth key: config/network-tailscale.md
@@ -78,7 +76,6 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - browser: concepts/directories.md
 - browser-use: cli/minis-browser-use.md
 - built-in: faq/model-list.md
-- busybox: faq/ish-limits.md
 - calendar: cli/android-calendar.md
 - cannot resolve path: errors/tool-errors.md
 - capabilities: platforms.md
@@ -152,6 +149,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - generation_config: config/image-voice-video.md
 - gesture drag: cli/_gotchas.md
 - github: concepts/skills.md
+- glibc: faq/ish-limits.md
 - globstar: faq/ish-limits.md
 - gpt-image: config/image-voice-video.md
 - grep 慢: faq/ish-limits.md
@@ -171,6 +169,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - java: faq/ish-limits.md
 - jdk: faq/ish-limits.md
 - json 输出: cli/_gotchas.md
+- keyring: faq/ish-limits.md
 - location: cli/android-location.md
 - locked: concepts/mounts.md
 - long press drag: cli/_gotchas.md
@@ -222,7 +221,6 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - mount external folders: concepts/mounts.md, errors/mounts.md
 - mounts: concepts/directories.md, concepts/mounts.md
 - moved to the trash: cli/trash.md, concepts/file-protection.md
-- musl: faq/ish-limits.md
 - mv 覆盖: concepts/file-protection.md
 - nas: faq/backup-restore.md
 - network: config/network-tailscale.md
@@ -246,6 +244,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - other: cli/_map.md
 - output truncated: concepts/minis-url-scheme.md
 - overwrite: concepts/file-protection.md
+- pacman: faq/ish-limits.md
+- pacman-key: faq/ish-limits.md
 - passphrase: faq/backup-restore.md
 - passthrough: config/image-voice-video.md
 - path: config/envvars.md

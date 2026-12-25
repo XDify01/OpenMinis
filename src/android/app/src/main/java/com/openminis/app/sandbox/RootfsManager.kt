@@ -34,12 +34,18 @@ sealed class RootfsInstallState {
 }
 
 /**
- * Manages Alpine Linux rootfs installation and PRoot binary extraction.
- * Corresponds to iOS RootfsManager.swift.
+ * Manages the Arch Linux ARM (aarch64) rootfs installation and PRoot binary
+ * extraction. Corresponds to iOS RootfsManager.swift (which stays on Alpine).
+ *
+ * The rootfs ships as `assets/archlinuxarm-rootfs.tar.gz`, built by
+ * scripts/prepare_android_sandbox.sh from the official Arch Linux ARM aarch64
+ * tarball with the kernel, firmware and boot packages pruned out. Installs made
+ * by older builds live in `alpine-rootfs`; the first boot of this build
+ * replaces that directory (keeping /root) — see [migrateLegacyRootfs].
  */
 class RootfsManager private constructor(private val context: Context) {
 
-    val rootfsDir: File = File(context.filesDir, "alpine-rootfs")
+    val rootfsDir: File = rootfsDir(context)
     val prootBinary: File = File(context.applicationInfo.nativeLibraryDir, "libproot.so")
 
     private val archFile: File get() = File(rootfsDir, ".arch")
@@ -60,25 +66,29 @@ class RootfsManager private constructor(private val context: Context) {
     val installState: StateFlow<RootfsInstallState> = _installState.asStateFlow()
 
     /**
-     * Install Alpine rootfs from assets if not already present.
-     * Extracts alpine-minirootfs.tar.gz using manual POSIX tar parsing.
+     * Install the Arch Linux ARM rootfs from assets if not already present.
+     * Extracts archlinuxarm-rootfs.tar.gz using manual tar parsing (ustar,
+     * GNU long names and PAX headers).
      * Progress is published to [installState] (Preparing → Extracting(f) →
      * Finalizing → Installed / Failed).
      */
     suspend fun installIfNeeded() = withContext(Dispatchers.IO) {
         if (isInstalled) {
             Log.d(TAG, "Rootfs already installed at $rootfsDir")
+            // A previous migration may have stopped between marking the new
+            // rootfs installed and deleting the old one.
+            migrateLegacyRootfs()
             _installState.value = RootfsInstallState.Installed
             return@withContext
         }
 
         try {
             _installState.value = RootfsInstallState.Preparing
-            Log.i(TAG, "Installing Alpine rootfs...")
+            Log.i(TAG, "Installing Arch Linux ARM rootfs...")
 
             // Clean up any partial install
             if (rootfsDir.exists()) {
-                rootfsDir.deleteRecursively()
+                deleteTreeNoFollow(rootfsDir)
             }
             rootfsDir.mkdirs()
 
@@ -119,6 +129,12 @@ class RootfsManager private constructor(private val context: Context) {
 
             _installState.value = RootfsInstallState.Finalizing
 
+            // Carry /root over from an Alpine install made by an older build,
+            // then remove that install. Before the arch marker, so a crash
+            // here re-runs the whole install rather than leaving a rootfs
+            // that looks finished.
+            migrateLegacyRootfs()
+
             // Write arch marker
             archFile.writeText(ARCH)
 
@@ -153,6 +169,54 @@ class RootfsManager private constructor(private val context: Context) {
             Log.e(TAG, "Rootfs installation failed", t)
             _installState.value = RootfsInstallState.Failed(t.message ?: t.javaClass.simpleName)
             throw t
+        }
+    }
+
+    /**
+     * Replace a rootfs left by an older build (Alpine, `alpine-rootfs`).
+     *
+     * Only `/root` is carried over: it holds the user's own files and
+     * dotfiles. Everything else in the old tree (apk packages, musl-linked
+     * binaries under /usr/local or /opt) cannot run on the glibc guest and is
+     * deleted. The `/var/minis` data is not in the rootfs at all — those
+     * directories are bind mounts of host dirs — so nothing there is lost.
+     *
+     * The move is a rename on the same filesystem, so it is instant whatever
+     * the size of /root. Safe to call repeatedly: once the old tree is gone it
+     * does nothing.
+     */
+    private fun migrateLegacyRootfs() {
+        for (legacyName in LEGACY_ROOTFS_DIR_NAMES) {
+            val legacy = File(context.filesDir, legacyName)
+            if (!legacy.exists() && !java.nio.file.Files.isSymbolicLink(legacy.toPath())) continue
+            try {
+                val oldRoot = File(legacy, "root")
+                val newRoot = File(rootfsDir, "root")
+                if (rootfsDir.isDirectory && oldRoot.isDirectory &&
+                    !java.nio.file.Files.isSymbolicLink(oldRoot.toPath())
+                ) {
+                    // The Arch tarball's /root is empty apart from skeleton
+                    // dotfiles; keep any of those the user's /root lacks.
+                    val skeleton = File(context.cacheDir, "rootfs-skel-root")
+                    deleteTreeNoFollow(skeleton)
+                    if (newRoot.exists()) newRoot.renameTo(skeleton)
+                    if (oldRoot.renameTo(newRoot)) {
+                        skeleton.listFiles()?.forEach { f ->
+                            val dest = File(newRoot, f.name)
+                            if (!dest.exists() && !java.nio.file.Files.isSymbolicLink(dest.toPath())) f.renameTo(dest)
+                        }
+                        Log.i(TAG, "[Migration] carried /root over from $legacyName")
+                    } else {
+                        Log.w(TAG, "[Migration] could not move /root out of $legacyName; it is dropped with the old rootfs")
+                        if (!newRoot.exists()) skeleton.renameTo(newRoot)
+                    }
+                    deleteTreeNoFollow(skeleton)
+                }
+                deleteTreeNoFollow(legacy)
+                Log.i(TAG, "[Migration] removed old rootfs $legacyName")
+            } catch (t: Throwable) {
+                Log.w(TAG, "[Migration] cleanup of $legacyName failed: ${t.message}", t)
+            }
         }
     }
 
@@ -194,7 +258,7 @@ class RootfsManager private constructor(private val context: Context) {
             }
         }
 
-        rootfsDir.deleteRecursively()
+        deleteTreeNoFollow(rootfsDir)
         installIfNeeded()
 
         // Restore user data
@@ -269,7 +333,7 @@ class RootfsManager private constructor(private val context: Context) {
 
     /**
      * Read system DNS servers and search domains from ConnectivityManager,
-     * then write resolv.conf into the Alpine rootfs.
+     * then write resolv.conf into the guest rootfs.
      * Mirrors iOS ISHKernel.configureDns / refreshDns.
      * Falls back to 8.8.8.8 / 8.8.4.4 if no system DNS available.
      *
@@ -322,6 +386,11 @@ class RootfsManager private constructor(private val context: Context) {
     private fun writeResolvConf(content: String) {
         try {
             val file = File(rootfsDir, "etc/resolv.conf")
+            // Arch Linux ARM can ship /etc/resolv.conf as a symlink into
+            // systemd-resolved's /run tree. Written through, that would land
+            // outside the guest's view (or, for an absolute link, on the host
+            // path). Replace the link with a plain file.
+            if (java.nio.file.Files.isSymbolicLink(file.toPath())) file.delete()
             // [FIX-261029-05] Unchanged: nothing to write, nothing to tell.
             if (file.isFile && runCatching { file.readText() }.getOrNull() == content) return
             file.parentFile?.mkdirs()
@@ -382,7 +451,7 @@ class RootfsManager private constructor(private val context: Context) {
         }
 
         // Mirror iOS removeExternallyManagedMarker() — drop PEP 668 marker so
-        // `pip install` Just Works inside this embedded Alpine rootfs even
+        // `pip install` Just Works inside this embedded rootfs even
         // when the shipped pip.conf isn't being read (e.g. pip invoked with
         // --isolated or via a venv). Safe: this is a single-tenant sandbox.
         val markerRemoved = removeExternallyManagedMarker()
@@ -500,15 +569,24 @@ class RootfsManager private constructor(private val context: Context) {
         return BIN_DIR_PREFIXES.any { normalized.startsWith(it) }
     }
 
-    // --- POSIX tar extraction ---
+    // --- tar extraction ---
 
     /**
-     * Extract a POSIX tar stream into the target directory.
-     * Handles regular files, directories, and symlinks.
+     * Extract a tar stream into the target directory.
+     *
+     * Handles regular files, directories, symlinks and hard links (copied),
+     * in ustar, GNU (`L`/`K` long name and long link entries) and PAX (`x`
+     * extended headers carrying `path` / `linkpath`) form. Global PAX headers
+     * and anything else unknown are skipped. Entries whose path would land
+     * outside [targetDir] (`..` components) are refused.
      * Does not depend on any external library.
      */
     internal fun extractTar(input: InputStream, targetDir: File) {
         val header = ByteArray(512)
+        // Overrides for the NEXT entry, from a GNU long-name/long-link entry
+        // or a PAX extended header.
+        var pendingName: String? = null
+        var pendingLink: String? = null
 
         while (true) {
             val bytesRead = readFully(input, header)
@@ -521,17 +599,46 @@ class RootfsManager private constructor(private val context: Context) {
             val modeOctal = extractString(header, 100, 8)
             val sizeOctal = extractString(header, 124, 12)
             val typeFlag = header[156].toInt().toChar()
-            val linkName = extractString(header, 157, 100)
+            val headerLinkName = extractString(header, 157, 100)
             val mode = modeOctal.trim().toIntOrNull(8) ?: 0
+            val size = parseTarNumber(header, 124, 12, sizeOctal)
 
-            // Handle GNU/POSIX long names via prefix field (bytes 345-500)
+            when (typeFlag) {
+                'L', 'K' -> {
+                    // GNU long name / long link: the data is the name.
+                    val value = readEntryText(input, size)
+                    if (typeFlag == 'L') pendingName = value else pendingLink = value
+                    continue
+                }
+                'x' -> {
+                    val records = parsePaxRecords(readEntryText(input, size))
+                    records["path"]?.let { pendingName = it }
+                    records["linkpath"]?.let { pendingLink = it }
+                    continue
+                }
+                'g' -> {
+                    // Global PAX header: nothing we use; skip its data.
+                    skipFully(input, (size + 511) / 512 * 512)
+                    continue
+                }
+            }
+
+            // Handle POSIX long names via prefix field (bytes 345-500)
             val prefix = extractString(header, 345, 155)
-            val fullName = if (prefix.isNotEmpty()) "$prefix/$name" else name
+            val rawName = pendingName ?: if (prefix.isNotEmpty()) "$prefix/$name" else name
+            val linkName = pendingLink ?: headerLinkName
+            pendingName = null
+            pendingLink = null
 
-            if (fullName.isEmpty()) break
+            if (rawName.isEmpty()) break
 
-            val size = sizeOctal.trim().toLongOrNull(8) ?: 0L
-            val outFile = File(targetDir, fullName)
+            val fullName = normalizeEntryName(rawName)
+            val outFile = if (isSafeEntryName(fullName)) File(targetDir, fullName) else null
+            if (outFile == null) {
+                if (fullName.isNotEmpty()) Log.w(TAG, "Skipping tar entry outside the rootfs: $rawName")
+                skipFully(input, (size + 511) / 512 * 512)
+                continue
+            }
 
             when (typeFlag) {
                 '5', 'D' -> {
@@ -542,6 +649,7 @@ class RootfsManager private constructor(private val context: Context) {
                     // Symbolic link
                     outFile.parentFile?.mkdirs()
                     try {
+                        if (java.nio.file.Files.isSymbolicLink(outFile.toPath()) || outFile.isFile) outFile.delete()
                         java.nio.file.Files.createSymbolicLink(
                             outFile.toPath(),
                             java.nio.file.Paths.get(linkName)
@@ -551,9 +659,10 @@ class RootfsManager private constructor(private val context: Context) {
                         Log.w(TAG, "Failed to create symlink: $fullName -> $linkName")
                     }
                 }
-                '0', '\u0000' -> {
-                    // Regular file (type '0' or null/legacy)
+                '0', '\u0000', '7' -> {
+                    // Regular file (type '0', null/legacy, or contiguous '7')
                     outFile.parentFile?.mkdirs()
+                    if (java.nio.file.Files.isSymbolicLink(outFile.toPath())) outFile.delete()
                     outFile.outputStream().use { output ->
                         var remaining = size
                         val buf = ByteArray(8192)
@@ -579,9 +688,11 @@ class RootfsManager private constructor(private val context: Context) {
                 '1' -> {
                     // Hard link — create a copy
                     outFile.parentFile?.mkdirs()
-                    val linkTarget = File(targetDir, linkName)
-                    if (linkTarget.exists()) {
+                    val targetName = normalizeEntryName(linkName)
+                    val linkTarget = File(targetDir, targetName)
+                    if (isSafeEntryName(targetName) && linkTarget.isFile) {
                         linkTarget.copyTo(outFile, overwrite = true)
+                        if (linkTarget.canExecute()) outFile.setExecutable(true, false)
                     }
                 }
                 else -> {
@@ -590,11 +701,23 @@ class RootfsManager private constructor(private val context: Context) {
             }
 
             // Skip data blocks for non-file entries that we didn't consume above
-            if (typeFlag != '0' && typeFlag != '\u0000' && size > 0) {
+            if (size > 0) {
                 val blocks = (size + 511) / 512 * 512
                 skipFully(input, blocks)
             }
         }
+    }
+
+    /** Read a small entry's data (plus padding) as UTF-8 text, without the trailing NULs. */
+    private fun readEntryText(input: InputStream, size: Long): String {
+        require(size in 0..(1L shl 20)) { "tar metadata entry too large: $size" }
+        val data = ByteArray(size.toInt())
+        readFully(input, data)
+        val remainder = (size % 512).toInt()
+        if (remainder != 0) skipFully(input, (512 - remainder).toLong())
+        var end = data.size
+        while (end > 0 && data[end - 1] == 0.toByte()) end--
+        return String(data, 0, end, Charsets.UTF_8)
     }
 
     internal fun extractString(header: ByteArray, offset: Int, length: Int): String {
@@ -768,8 +891,102 @@ class RootfsManager private constructor(private val context: Context) {
             return sb.toString().trim()
         }
         private const val ARCH = "aarch64"
-        private const val ROOTFS_ASSET = "alpine-minirootfs.tar.gz"
-        private const val ROOTFS_ASSET_TAR = "alpine-minirootfs.tar"
+
+        /** Directory under filesDir that holds the guest rootfs. */
+        const val ROOTFS_DIR_NAME = "archlinuxarm-rootfs"
+
+        /** Rootfs directories written by older builds, replaced on first boot. */
+        internal val LEGACY_ROOTFS_DIR_NAMES = listOf("alpine-rootfs")
+
+        /**
+         * A tar entry name relative to the archive root: no leading `./` or
+         * `/`, no empty or `.` components. Returns a name containing `..` as
+         * is, so [isSafeEntryName] can refuse it.
+         */
+        internal fun normalizeEntryName(raw: String): String =
+            raw.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
+
+        /**
+         * True for a [normalizeEntryName] result that stays inside the
+         * extraction directory: not empty and no `..` component. Purely on the
+         * string, so no file name (in any encoding) can make it throw.
+         */
+        internal fun isSafeEntryName(normalized: String): Boolean =
+            normalized.isNotEmpty() && normalized.split('/').none { it == ".." }
+
+        /**
+         * PAX extended-header records (`"<len> <key>=<value>\n"`, repeated).
+         * Malformed records end parsing; what was read so far is kept.
+         */
+        internal fun parsePaxRecords(text: String): Map<String, String> {
+            val out = HashMap<String, String>()
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            var pos = 0
+            while (pos < bytes.size) {
+                var sp = pos
+                while (sp < bytes.size && bytes[sp] != ' '.code.toByte()) sp++
+                if (sp >= bytes.size) break
+                val len = String(bytes, pos, sp - pos, Charsets.US_ASCII).toIntOrNull() ?: break
+                if (len <= 0 || pos + len > bytes.size) break
+                // Record body without "<len> " and the trailing newline.
+                val body = String(bytes, sp + 1, pos + len - sp - 2, Charsets.UTF_8)
+                val eq = body.indexOf('=')
+                if (eq > 0) out[body.substring(0, eq)] = body.substring(eq + 1)
+                pos += len
+            }
+            return out
+        }
+
+        /** An octal tar number, or GNU base-256 (high bit set) for large sizes. */
+        internal fun parseTarNumber(header: ByteArray, offset: Int, length: Int, octal: String): Long {
+            if (header[offset].toInt() and 0x80 != 0) {
+                var v = 0L
+                for (i in offset + 1 until offset + length) v = (v shl 8) or (header[i].toLong() and 0xff)
+                return v
+            }
+            return octal.trim().toLongOrNull(8) ?: 0L
+        }
+
+        /**
+         * Delete [root] and everything below it WITHOUT following symlinks.
+         * A rootfs is full of links (some absolute, pointing at guest paths
+         * that on the host mean something else); following them could delete
+         * host files the app can reach. A symlink is removed as a link.
+         */
+        internal fun deleteTreeNoFollow(root: File) {
+            val path = root.toPath()
+            if (!java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+            if (java.nio.file.Files.isSymbolicLink(path)) {
+                java.nio.file.Files.deleteIfExists(path)
+                return
+            }
+            java.nio.file.Files.walkFileTree(path, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                override fun preVisitDirectory(dir: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
+                    // A read-only dir (0555, e.g. the locked minis-mcp-cli lib)
+                    // must be writable for its entries to be removed.
+                    dir.toFile().setWritable(true, true)
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+                override fun visitFile(file: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
+                    runCatching { java.nio.file.Files.deleteIfExists(file) }
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+                override fun visitFileFailed(file: java.nio.file.Path, exc: java.io.IOException): java.nio.file.FileVisitResult {
+                    runCatching { java.nio.file.Files.deleteIfExists(file) }
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+                override fun postVisitDirectory(dir: java.nio.file.Path, exc: java.io.IOException?): java.nio.file.FileVisitResult {
+                    runCatching { java.nio.file.Files.deleteIfExists(dir) }
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+            })
+        }
+
+        /** The guest rootfs directory, for code that has no [RootfsManager] instance. */
+        fun rootfsDir(context: Context): File = File(context.filesDir, ROOTFS_DIR_NAME)
+
+        private const val ROOTFS_ASSET = "archlinuxarm-rootfs.tar.gz"
+        private const val ROOTFS_ASSET_TAR = "archlinuxarm-rootfs.tar"
         private const val PROOT_ASSET = "proot-aarch64"
         private const val DEFAULT_MOUNT_ASSET = "default_mount"
 

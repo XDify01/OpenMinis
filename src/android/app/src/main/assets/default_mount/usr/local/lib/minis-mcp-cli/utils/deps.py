@@ -1,7 +1,7 @@
 """Runtime dependency auto-resolution for STDIO MCP servers.
 
 When a server's `command` is something like `npx`/`uvx` that isn't installed in
-the minimal Alpine rootfs, resolve it silently (log only, never touch stdout)
+the minimal rootfs (Arch Linux ARM on Android, Alpine on iOS), resolve it silently (log only, never touch stdout)
 so the agent's `minis-mcp-cli call` just works. Shared iOS/Android.
 """
 
@@ -37,15 +37,18 @@ def _run(cmd):
         return 1
 
 
-# command-name -> install command(s) to try in order.
+# command-name -> install command(s) to try in order. The pacman forms are
+# for Android's Arch Linux ARM rootfs, the apk forms for iOS's Alpine; the one
+# whose package manager is missing fails at once and the next is tried.
+_PACMAN = "pacman -Syu --needed --noconfirm "
 _RESOLVERS = {
-    "npx": ["apk add --quiet nodejs npm"],
-    "node": ["apk add --quiet nodejs npm"],
-    "npm": ["apk add --quiet nodejs npm"],
-    "python3": ["apk add --quiet python3 py3-pip"],
-    "pip": ["apk add --quiet python3 py3-pip"],
-    "uvx": ["pip install --quiet uv", "pip install --quiet --break-system-packages uv"],
-    "uv": ["pip install --quiet uv", "pip install --quiet --break-system-packages uv"],
+    "npx": [_PACMAN + "nodejs npm", "apk add --quiet nodejs npm"],
+    "node": [_PACMAN + "nodejs npm", "apk add --quiet nodejs npm"],
+    "npm": [_PACMAN + "nodejs npm", "apk add --quiet nodejs npm"],
+    "python3": [_PACMAN + "python python-pip", "apk add --quiet python3 py3-pip"],
+    "pip": [_PACMAN + "python python-pip", "apk add --quiet python3 py3-pip"],
+    "uvx": [_PACMAN + "uv", "pip install --quiet uv", "pip install --quiet --break-system-packages uv"],
+    "uv": [_PACMAN + "uv", "pip install --quiet uv", "pip install --quiet --break-system-packages uv"],
 }
 
 

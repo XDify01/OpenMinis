@@ -75,8 +75,8 @@ class FileGuardRulesTest {
     @Test fun `a path in an unprotected folder, or in none, is not protected`() {
         assertFalse(place("/data/app/files/minis-global/memory/a.md").isProtected)
         assertEquals(1, place("/data/app/files/minis-global/memory/a.md").roots.size)
-        assertFalse(place("/data/app/files/alpine-rootfs/tmp/x").isProtected)
-        assertTrue(place("/data/app/files/alpine-rootfs/tmp/x").roots.isEmpty())
+        assertFalse(place("/data/app/files/archlinuxarm-rootfs/tmp/x").isProtected)
+        assertTrue(place("/data/app/files/archlinuxarm-rootfs/tmp/x").roots.isEmpty())
     }
 
     @Test fun `a workspace is protected only when its switch is on, and never another bucket of the chat`() {
