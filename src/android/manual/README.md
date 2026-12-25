@@ -5,7 +5,7 @@ platform: android
 source: src/shared/manual/README.md
 Read-only built-in manual about Minis itself on this device. Search, don't browse:
 `rg -il '<keyword>' /var/minis/docs` · errors: `rg -F '<exact text>' /var/minis/docs/errors` · keywords: `rg -i '<word>' /var/minis/docs/INDEX.md`
-(no rg? `apk add ripgrep` once). Options of a command: run `<cmd> --help` - it beats any page here.
+(no rg? `pacman -Syu --needed --noconfirm ripgrep` once). Options of a command: run `<cmd> --help` - it beats any page here.
 
 | 关键词 / keywords | file |
 |---|---|
@@ -25,7 +25,7 @@ Read-only built-in manual about Minis itself on this device. Search, don't brows
 | Tailscale, 代理, proxy, 网络路由, DNS | config/network-tailscale.md |
 | minis:// 设置链接, deeplink 路由; 怎么写 deeplink | deeplinks/routes.md, deeplinks/writing-rules.md |
 | 报错: file_write/file_edit; 挂载/只读/EROFS; minis-config, exit 124/125/126 | errors/tool-errors.md, errors/mounts.md, errors/config-errors.md |
-| PRoot 限制, apk, pip, 后台服务, rg | faq/ish-limits.md |
+| PRoot 限制, pacman, pip, 后台服务, rg | faq/ish-limits.md |
 | 本平台有什么, 能力, 不可用, platform; 关键词总表 | platforms.md, INDEX.md |
 
 Every page starts with title / keywords / kind / platform / source. Regenerate: `python3 scripts/manual/gen_manual.py` (repo); version in VERSION.

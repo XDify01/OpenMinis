@@ -8,16 +8,23 @@
 # matches without needing a rootfs rebuild.
 export PS1='\u@minis:\w\$ '
 
-# Enable ash command history with arrow keys
+# Command history with arrow keys (the file name predates the Arch Linux
+# ARM rootfs; /bin/sh is bash in POSIX mode now and reads it the same way)
 export HISTFILE="$HOME/.ash_history"
 export HISTSIZE=1000
 
-# Point ENV to .ashrc so interactive ash picks up line-editing config
+# Point ENV to .ashrc so interactive POSIX-mode shells (/bin/sh is bash)
+# pick up the aliases there
 export ENV="$HOME/.ashrc"
 
-# Default pager — less is standard on Alpine; keep explicit for scripts
-# that probe $PAGER.
-export PAGER=less
+# Default pager for scripts that probe $PAGER. `less` is not part of the
+# Arch Linux ARM base (`pacman -S less` adds it); fall back to cat so git,
+# man and friends do not fail with "less: command not found".
+if command -v less >/dev/null 2>&1; then
+    export PAGER=less
+else
+    export PAGER=cat
+fi
 
 # URL interception: $BROWSER is also seeded directly into every process
 # envp via PRootKernel.customEnvironment so non-login shells (which never

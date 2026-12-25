@@ -355,7 +355,7 @@
     <string name="settings_env_vars">مۇھىت ئۆزگەرگۈچىلىرى</string>
     <string name="settings_env_vars_subtitle">قۇم ساندۇققا قىستۇرۇلىدىغان ئۆزگەرگۈچىلەر</string>
     <string name="settings_section_storage">ساقلاش بوشلۇقى</string>
-    <string name="settings_storage_subtitle">Alpine Linux rootfs نى باشقۇرۇش ۋە ھۆججەتلەرنى كۆرۈش</string>
+    <string name="settings_storage_subtitle">Arch Linux ARM rootfs نى باشقۇرۇش ۋە ھۆججەتلەرنى كۆرۈش</string>
     <string name="settings_section_permissions">ھوقۇقلار</string>
     <string name="settings_permissions_subtitle">ئاگېنتنىڭ شەخسىيەتكە سەزگۈر ئىقتىدارلارنى زىيارەت قىلىشىنى كونترول قىلىش</string>
     <string name="settings_section_logs">خاتىرىلەر</string>
@@ -1189,7 +1189,7 @@
     <string name="rootfs_result_section">نەتىجە</string>
     <string name="rootfs_info_section">ئۇچۇر</string>
     <string name="rootfs_about_title">Rootfs ھەققىدە</string>
-    <string name="rootfs_about_description">rootfs قۇم ساندۇق ئىشلىتىدىغان Alpine Linux ھۆججەت سىستېمىسىنى ئۆز ئىچىگە ئالىدۇ. ئەسلىگە قايتۇرۇش بارلىق سانلىق مەلۇماتنى ئۆچۈرۈپ، زاۋۇت ھالىتىگە قايتۇرىدۇ.</string>
+    <string name="rootfs_about_description">rootfs قۇم ساندۇق ئىشلىتىدىغان Arch Linux ARM ھۆججەت سىستېمىسىنى ئۆز ئىچىگە ئالىدۇ. ئەسلىگە قايتۇرۇش بارلىق سانلىق مەلۇماتنى ئۆچۈرۈپ، زاۋۇت ھالىتىگە قايتۇرىدۇ.</string>
     <string name="rootfs_about_operations">ئەسلىگە قايتۇرۇش: ھەممىنى ئۆچۈرۈش | زاپاسلاش: \u200E/root مۇندەرىجىسىنى ساقلاش | ئەسلىگە كەلتۈرۈش: ساقلانغان سانلىق مەلۇماتنى قايتۇرۇش</string>
     <string name="rootfs_reset_confirm_title">Rootfs نى ئەسلىگە قايتۇرامسىز؟</string>
     <string name="rootfs_reset_confirm_message">بۇ پۈتۈن rootfs نى ئۆچۈرىدۇ. بارلىق سانلىق مەلۇمات يوقىلىدۇ.</string>

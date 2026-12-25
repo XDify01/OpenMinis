@@ -30,7 +30,7 @@ internal object ShellTempCleaner {
 
     data class Result(val freedBytes: Long, val keptCount: Int, val failedCount: Int)
 
-    fun tmpDir(context: Context): File = File(context.filesDir, "alpine-rootfs/tmp")
+    fun tmpDir(context: Context): File = File(com.openminis.app.sandbox.RootfsManager.rootfsDir(context), "tmp")
 
     fun size(dir: File): Long = if (dir.isDirectory) SessionStorage.directorySize(dir) else 0L
 

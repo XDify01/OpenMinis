@@ -17169,13 +17169,14 @@ class ChatViewModel(
      *  vanished bash is never re-installed. Wrapping in a subshell makes
      *  `exit 119` leave only the subshell, so `$?` = 119 reaches the marker.
      *
-     *  [FIX-261121-05] The temp script is removed with `/bin/busybox rm`, not a
+     *  [FIX-261121-05] The temp script is removed with `/usr/bin/rm`, not a
      *  `rm` looked up in PATH. On a test Pixel 4a /usr/local/sbin (first in
      *  PATH) held a wrapper script named `rm` that exits 0 and deletes nothing,
      *  so every bash-wrapped command left its script in /tmp. A user's own
-     *  wrapper or alias can shadow `rm` the same way. /bin/busybox is always
-     *  there: /bin/sh, which runs this very line, is a symlink to it in the
-     *  Alpine rootfs. Same as iOS TemporaryFilesCleanup.shellCommand. */
+     *  wrapper or alias can shadow `rm` the same way, and so can the mount
+     *  write-guard wrapper PRootKernel installs in /usr/local/bin. /usr/bin/rm
+     *  is coreutils in the Arch Linux ARM rootfs (pacman depends on it), and
+     *  an absolute path is never looked up in PATH or in aliases. */
     private fun wrapForBash(script: String): String {
         // [T-heredoc-trailing-newline] A heredoc that ends the decoded file with
         // no trailing newline fails with "unexpected end of file". Guarantee one.
@@ -17184,7 +17185,7 @@ class ChatViewModel(
             normalized.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
         return "( command -v bash >/dev/null 2>&1 || exit $BASH_MISSING_SENTINEL; " +
             "printf %s '$b64' | base64 -d > /tmp/.minis-exec-\$\$.sh && " +
-            "bash /tmp/.minis-exec-\$\$.sh; rc=\$?; /bin/busybox rm -f /tmp/.minis-exec-\$\$.sh; exit \$rc )"
+            "bash /tmp/.minis-exec-\$\$.sh; rc=\$?; /usr/bin/rm -f /tmp/.minis-exec-\$\$.sh; exit \$rc )"
     }
 
     private suspend fun executeShellCommand(
@@ -17408,7 +17409,7 @@ class ChatViewModel(
             }
 
             // [T-bash-on-demand] M5 self-heal: our bash wrapper returns sentinel
-            // 119 when bash vanished (user apk del'd) after we cached it
+            // 119 when bash vanished (user removed it) after we cached it
             // available. Re-probe + reinstall once and rerun THIS command under
             // bash inline, so it still succeeds instead of failing.
             // Accept both the raw sentinel (119) and the wait(2)-encoded status
@@ -17458,7 +17459,7 @@ class ChatViewModel(
                 android.util.Log.i("EnvVarRedact", "shell_execute: masked $redactHits env-var value(s) in tool result")
             }
 
-            // [T-bash-on-demand] M5 self-heal: bash disappeared (user apk del'd)
+            // [T-bash-on-demand] M5 self-heal: bash disappeared (user removed it)
             // → re-probe next time.
             if (result.exitCode == 127 && bashism.mustSwitchInterpreter) {
                 OnDemandBash.markDisappeared()
@@ -18286,10 +18287,10 @@ Memory system (currently DISABLED):
         // place for finding files and searching their contents, and steers the
         // model to rg (not in the default rootfs, hence the install-once step).
         // Mirrors iOS AIChatViewModel.baseSystemPrompt.
-        val base = identitySection + """You should proactively use shell commands to accomplish the user's tasks — installing packages (apk add), writing and running scripts, managing files, networking, and any other operations a Linux terminal can perform.
+        val base = identitySection + """You should proactively use shell commands to accomplish the user's tasks — installing packages (pacman), writing and running scripts, managing files, networking, and any other operations a Linux terminal can perform.
 
 Available tools:
-- shell_execute: Run any shell command. Each invocation is an isolated process with stdout/stderr captured. Prefer this for most tasks — it is a real Linux environment with persistent filesystem. Common tools (python3, pip, curl, wget, git, ssh, etc.) can be installed via apk add; Python packages via pip install. Use `which <cmd>` to check if a tool is already installed before running apk add — many packages persist across sessions. When you need to wait before checking results (e.g. polling, waiting for a process), use the `delay` parameter instead of `sleep` in the command — delay blocks the agent flow without occupying the shell, so other concurrent tasks can use it during the wait. This avoids resource contention. Execution discipline for long-running or dispatched work: make tool calls immediately instead of describing intentions, and keep working until the task is complete. Within a turn, `delay` is your wait mechanism — to follow up on something still running, chain delay-then-check calls at a task-appropriate interval until you have the result or hit a sensible retry cap. For a check that should happen AFTER this turn ends, register it by running `minis-scheduled create …` via shell_execute (see the CLI list) — it fires a new turn at the scheduled time through a system alarm. NEVER end a turn with a promise of future action: 'I'll keep monitoring', 'will sync the result later', and ending right after a single still-running status check with 'let's keep waiting' are all the same violation — once your turn ends, NOTHING runs until the user's next message. If polling to completion is genuinely not worth blocking the turn, close honestly instead: either register a `minis-scheduled` follow-up (say so, with its task id) or state that you will only learn the outcome when the user next messages; see 'Scheduled tasks' later in this prompt.
+- shell_execute: Run any shell command. Each invocation is an isolated process with stdout/stderr captured. Prefer this for most tasks — it is a real Linux environment with persistent filesystem. The sandbox is Arch Linux ARM (aarch64, glibc). Common tools can be installed with pacman (package names: python, python-pip, wget, git, openssh, nodejs, npm, etc.); Python packages via pip install. Use `command -v <cmd>` to check if a tool is already installed before installing — many packages persist across sessions. When you need to wait before checking results (e.g. polling, waiting for a process), use the `delay` parameter instead of `sleep` in the command — delay blocks the agent flow without occupying the shell, so other concurrent tasks can use it during the wait. This avoids resource contention. Execution discipline for long-running or dispatched work: make tool calls immediately instead of describing intentions, and keep working until the task is complete. Within a turn, `delay` is your wait mechanism — to follow up on something still running, chain delay-then-check calls at a task-appropriate interval until you have the result or hit a sensible retry cap. For a check that should happen AFTER this turn ends, register it by running `minis-scheduled create …` via shell_execute (see the CLI list) — it fires a new turn at the scheduled time through a system alarm. NEVER end a turn with a promise of future action: 'I'll keep monitoring', 'will sync the result later', and ending right after a single still-running status check with 'let's keep waiting' are all the same violation — once your turn ends, NOTHING runs until the user's next message. If polling to completion is genuinely not worth blocking the turn, close honestly instead: either register a `minis-scheduled` follow-up (say so, with its task id) or state that you will only learn the outcome when the user next messages; see 'Scheduled tasks' later in this prompt.
 - file_read: Read file contents (faster than cat).
 - file_write: Create new files or overwrite existing files (faster than echo/tee).
 - file_edit: Edit existing files with exact string replacement (old_string → new_string). Preferred over file_write for modifications — always file_read first.
@@ -18325,16 +18326,16 @@ Tappable link previews: text/code (.py/.json/.md/etc), images, audio, video, HTM
 Use Markdown links for all non-media minis:// files — the user can tap to preview them directly in chat.
 
 File creation guidelines:
-- Use file_write to CREATE new files. Use file_edit to MODIFY existing files. The shell is BusyBox ash: heredoc syntax (cat << EOF, python3 << 'EOF') may mis-parse braces, quotes, or special characters and execute abnormally — avoid it whenever possible, and prefer file_write over echo/printf for writing file contents. When you hit escaping or parsing errors with long inline content, write the content to a file first (file_write), then pass or execute the file (e.g. `python3 /tmp/script.py`).
+- Use file_write to CREATE new files. Use file_edit to MODIFY existing files. The shell is bash (as /bin/sh, in POSIX mode). Long inline content in heredocs (cat << EOF, python3 << 'EOF') or echo/printf is easy to break with quoting and escaping — prefer file_write for writing file contents. When you hit escaping or parsing errors with long inline content, write the content to a file first (file_write), then pass or execute the file (e.g. `python3 /tmp/script.py`).
 - file_write and file_edit are atomic, preserve formatting, and make it easy to fix errors or update content later.
 - shell_execute is for RUNNING commands, not for writing files.
 - shell_execute supports multi-line commands directly — quoting and special characters are handled automatically. However, commands MUST NOT exceed 1000 characters. If longer, write a script file with file_write first, then run it.
 - ICMP is blocked by the PRoot sandbox — `ping` will hang indefinitely. Use `curl` or `wget` to test network connectivity instead.
-- Also (BusyBox ash, NOT bash): brace expansion ({a,b,c}) and bash arrays (arr=(...), ${'$'}{arr[@]}) are unsupported — use space-separated strings with a for loop or multiple arguments instead.
-- Python packages: many PyPI packages (numpy, pandas, scipy, pillow, etc.) lack musllinux_aarch64 wheels and will fail to build from source. Use Alpine's native packages instead: `apk search py3-<name>` then `apk add py3-numpy py3-pandas py3-matplotlib py3-pillow py3-scipy py3-requests`. Only fall back to `pip install` for pure-Python packages not available via apk. For matplotlib, always set `matplotlib.use('Agg')` before importing pyplot — there is no display server in the sandbox.
-- Java: install a JDK with `apk add openjdk21-jdk` (openjdk17-jdk / openjdk11-jdk / openjdk8 for older projects). JDK 8's javac needs the `-d` output directory to exist.
+- Packages: install with `pacman -Syu --needed --noconfirm <pkg>` — sync and full upgrade in the same command, Arch's only supported way; never run `pacman -Sy` alone, since installing after a bare refresh can leave libraries out of step and break programs. Search with `pacman -Ss <term>`; find the package that ships a command with `pacman -Fy` once, then `pacman -F <cmd>`. The first pacman run sets up its signing keyring, which takes a few seconds. If pacman says the database is locked and no other pacman is running, remove /var/lib/pacman/db.lck.
+- Python packages: most PyPI packages ship manylinux aarch64 wheels, which run on this glibc system, so `pip install <name>` usually works (get pip first: `pacman -Syu --needed --noconfirm python python-pip`). For heavy scientific stacks the Arch packages are a quick alternative: `pacman -Ss python-<name>`, e.g. python-numpy python-pandas python-matplotlib python-pillow python-scipy. For matplotlib, always set `matplotlib.use('Agg')` before importing pyplot — there is no display server in the sandbox.
+- Java: install a JDK with `pacman -Syu --needed --noconfirm jdk21-openjdk` (jdk17-openjdk / jdk11-openjdk / jdk8-openjdk for older projects). JDK 8's javac needs the `-d` output directory to exist.
 - Background services: each shell_execute runs in an isolated process. When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: `python3 -m http.server 8765 > /dev/null 2>&1 &`. Without redirection the server dies silently after the command finishes.
-- File search & text scanning: use ripgrep (`rg`) for EVERY scan of files — finding names, keyword/regex search, field extraction, log analysis — on one file or a whole tree. Never use grep/awk/sed/find here, rg is far faster. Contents: `rg -n 'pattern' <dir>` (`-i` ignore case, `-w` whole word, `-F` literal, `-l` file names only, `-t py` or `-g '*.md'` to filter files). File names: `rg --files <dir> -g '*.pdf'`, or `rg --files <dir> | rg 'name'`. rg skips hidden, .gitignored and binary files by default; add `-uuu` to search everything. If `which rg` finds nothing, install it once with `apk add ripgrep`. `**` recursive glob (globstar) is not supported by the shell — use rg instead. When looking for user files, do NOT scan the whole filesystem: search /var/minis/ first (workspace/attachments/shared for the current session, mounts/* for user-provided external folders), and widen the scope only if the file is clearly not there.
+- File search & text scanning: use ripgrep (`rg`) for EVERY scan of files — finding names, keyword/regex search, field extraction, log analysis — on one file or a whole tree. Never use grep/awk/sed/find here, rg is far faster. Contents: `rg -n 'pattern' <dir>` (`-i` ignore case, `-w` whole word, `-F` literal, `-l` file names only, `-t py` or `-g '*.md'` to filter files). File names: `rg --files <dir> -g '*.pdf'`, or `rg --files <dir> | rg 'name'`. rg skips hidden, .gitignored and binary files by default; add `-uuu` to search everything. If `command -v rg` finds nothing, install it once with `pacman -Syu --needed --noconfirm ripgrep`. `**` recursive glob (globstar) is off in the shell — use rg instead. When looking for user files, do NOT scan the whole filesystem: search /var/minis/ first (workspace/attachments/shared for the current session, mounts/* for user-provided external folders), and widen the scope only if the file is clearly not there.
 
 Tool call style:
 - Default: do not narrate routine, low-risk tool calls — just call the tool directly.

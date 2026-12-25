@@ -412,7 +412,7 @@
     <string name="settings_env_vars">Biến môi trường</string>
     <string name="settings_env_vars_subtitle">Các biến được chèn vào sandbox</string>
     <string name="settings_section_storage">Bộ nhớ lưu trữ</string>
-    <string name="settings_storage_subtitle">Quản lý Rootfs Alpine Linux và duyệt tệp</string>
+    <string name="settings_storage_subtitle">Quản lý Rootfs Arch Linux ARM và duyệt tệp</string>
     <string name="settings_section_permissions">Quyền</string>
     <string name="settings_permissions_subtitle">Kiểm soát quyền truy cập của tác nhân vào các tính năng nhạy cảm về quyền riêng tư</string>
     <string name="settings_section_logs">Nhật ký</string>
@@ -1301,7 +1301,7 @@
     <string name="rootfs_result_section">Kết quả</string>
     <string name="rootfs_info_section">Thông tin</string>
     <string name="rootfs_about_title">Giới thiệu về Rootfs</string>
-    <string name="rootfs_about_description">Rootfs chứa hệ thống tệp Alpine Linux mà hộp cát sử dụng. Đặt lại sẽ xóa toàn bộ dữ liệu và đưa về trạng thái ban đầu.</string>
+    <string name="rootfs_about_description">Rootfs chứa hệ thống tệp Arch Linux ARM mà hộp cát sử dụng. Đặt lại sẽ xóa toàn bộ dữ liệu và đưa về trạng thái ban đầu.</string>
     <string name="rootfs_about_operations">Đặt lại: Xóa mọi thứ | Sao lưu: Lưu thư mục /root | Khôi phục: Lấy lại dữ liệu đã lưu</string>
     <string name="rootfs_reset_confirm_title">Đặt lại Rootfs?</string>
     <string name="rootfs_reset_confirm_message">Thao tác này sẽ xóa toàn bộ rootfs. Mọi dữ liệu sẽ bị mất.</string>

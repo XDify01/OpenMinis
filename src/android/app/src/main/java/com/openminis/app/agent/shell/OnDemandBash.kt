@@ -12,12 +12,14 @@ import kotlinx.coroutines.withContext
  * (T-bash-on-demand §2/§3, F2/M5). Isomorphic to iOS OnDemandBash.swift:
  *   - tri-state availability cache (unavailable has a 10-min TTL; available
  *     self-heals on a later 127),
- *   - host-side 5s network precheck before running apk (F2),
+ *   - host-side 5s network precheck before running pacman (F2),
  *   - persistent failure backoff (24h / 3-strikes) via SharedPreferences (F2),
  *   - one install attempt per process launch.
  *
- * On Android PRoot runs `apk add` natively (~1-3s), so the wait is minor; the
- * guards still matter for the offline / broken-source case.
+ * On Android the guest is Arch Linux ARM, where bash is /bin/sh and a
+ * dependency of pacman itself, so the probe below answers "available" at once
+ * and the install path only runs if a user removed bash with `pacman -Rdd`.
+ * The guards still matter for the offline / broken-source case.
  */
 object OnDemandBash {
 
@@ -32,7 +34,7 @@ object OnDemandBash {
     /** [FIX-261025-05] FreshProcessShell.CANCELLED_EXIT: the user pressed Stop. */
     private const val STOPPED_EXIT = 130
     const val STOPPED_REASON = "stopped by the user"
-    private const val APK_PROBE_URL = "https://dl-cdn.alpinelinux.org/alpine/"
+    private const val PACMAN_PROBE_URL = "http://mirror.archlinuxarm.org/"
 
     private sealed class Availability {
         object Unknown : Availability()
@@ -85,11 +87,11 @@ object OnDemandBash {
 
         if (!networkReachable()) {
             recordFailure(context); markUnavailable()
-            return Outcome.Unavailable("network/apk mirror unreachable")
+            return Outcome.Unavailable("network/pacman mirror unreachable")
         }
 
         Log.i(TAG, "installing bash (budget ${INSTALL_BUDGET_MS / 1000}s)…")
-        val rc = executor.run("apk add bash", INSTALL_BUDGET_MS)
+        val rc = executor.run("pacman -S --noconfirm --needed bash", INSTALL_BUDGET_MS)
         if (rc == STOPPED_EXIT) {
             // [FIX-261025-05] Stopped mid-install by the user: not a failed
             // install, so no strike and no back-off; a later command may
@@ -103,7 +105,7 @@ object OnDemandBash {
             clearFailure(context)
             availability = Availability.Available
             // A SUCCESSFUL install re-arms the per-launch guard (M5 self-heal:
-            // if the user later apk-del's bash this session, one fresh reinstall
+            // if the user later removes bash this session, one fresh reinstall
             // is still allowed). The guard only blocks repeated FAILING installs.
             attemptedInstallThisLaunch = false
             Log.i(TAG, "bash installed OK")
@@ -111,10 +113,10 @@ object OnDemandBash {
         }
         recordFailure(context); markUnavailable()
         Log.e(TAG, "bash install failed (rc=$rc)")
-        return Outcome.Unavailable("apk add bash failed (rc=$rc)")
+        return Outcome.Unavailable("pacman -S bash failed (rc=$rc)")
     }
 
-    /** Called when `bash <file>` itself returned 127 (user apk del'd) — M5. */
+    /** Called when `bash <file>` itself returned 127 (user removed bash) — M5. */
     suspend fun markDisappeared() = lock.withLock { availability = Availability.Unknown }
 
     private fun markUnavailable() {
@@ -124,7 +126,7 @@ object OnDemandBash {
     private fun backoffReason(context: Context): String? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val count = p.getInt(KEY_FAIL_COUNT, 0)
-        if (count >= MAX_STRIKES) return "bash install disabled after $MAX_STRIKES failures (retry manually: apk add bash)"
+        if (count >= MAX_STRIKES) return "bash install disabled after $MAX_STRIKES failures (retry manually: pacman -S bash)"
         val last = p.getLong(KEY_LAST_FAIL, 0)
         if (last > 0 && System.currentTimeMillis() - last < BACKOFF_WINDOW_MS) return "bash install backing off (recent failure)"
         return null
@@ -143,10 +145,10 @@ object OnDemandBash {
 
     private suspend fun networkReachable(): Boolean = withContext(Dispatchers.IO) {
         try {
-            // [FEAT-261021-16] Probe the way the shell's `apk add` will go: its
+            // [FEAT-261021-16] Probe the way the shell's `pacman -S` will go: its
             // route in Settings > Network (unrouted: the same HttpURLConnection HEAD).
             val code = com.openminis.app.network.NetworkUrlRequest.open(
-                com.openminis.app.network.NetworkScope.SHELL.tag, APK_PROBE_URL, "HEAD",
+                com.openminis.app.network.NetworkScope.SHELL.tag, PACMAN_PROBE_URL, "HEAD",
                 connectTimeoutMs = 5000, readTimeoutMs = 5000,
             ).use { it.code }
             code in 200..499

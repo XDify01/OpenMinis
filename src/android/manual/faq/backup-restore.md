@@ -24,7 +24,7 @@ Settings → Storage → **Backup & Restore**, tabs **Backup** / **Restore**.
 
 ## What is NOT in a backup
 - Mounted external folders (`/var/minis/mounts`) and their access grants, and backup destinations / server logins.
-- The Linux system (rootfs: `apk`/`pip` installs, files outside /var/minis) and this manual (`/var/minis/docs`).
+- The Linux system (rootfs: `pacman`/`pip` installs, files outside /var/minis) and this manual (`/var/minis/docs`).
 - App settings (appearance, toggles and other preferences), device identity, logs and caches.
 - Voice Corrections are no longer written into new backups (old packages that have them still restore).
 
@@ -35,7 +35,7 @@ Restoring adds to the data already on the device; it never wipes the device firs
 
 ## After restoring
 - **Mounted folders**: re-select each folder in Settings → Mount External Folders ("Needs re-authorization" → "Re-select Folder"); until then shell commands report the mount as missing (concepts/mounts.md).
-- Re-install Linux packages (`apk add …`) the work needs.
+- Re-install Linux packages (`pacman -Syu --needed …`) the work needs.
 - Check providers once (a duplicate vendor, an expired OAuth login) and model groups.
 
 ## Cross-platform (iPhone ↔ Android / Windows / Mac)

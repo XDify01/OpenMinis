@@ -167,7 +167,7 @@ class FileGuardTrashTest {
         assertEquals(FileGuardVerdict.REMOVED, second.verdict)
         assertNull(FileGuardHints.hint(second, "$sharedPath/d/2", config))
         // A folder that is not protected is still skipped as before.
-        val outside = center.evaluate(request("/host/alpine-rootfs/tmp/x"))
+        val outside = center.evaluate(request("/host/archlinuxarm-rootfs/tmp/x"))
         assertEquals(FileGuardPass.UNPROTECTED, outside.pass)
     }
 

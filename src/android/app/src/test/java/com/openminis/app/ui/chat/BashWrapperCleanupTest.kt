@@ -9,7 +9,7 @@ import java.util.zip.GZIPInputStream
 
 /**
  * [FIX-261121-05] (found while verifying OpenMinis/OpenMinis#593) The bash
- * wrapper removes its temp script with busybox by absolute path. A `rm` found
+ * wrapper removes its temp script with coreutils rm by absolute path. A `rm` found
  * through PATH can be a wrapper that deletes nothing: on a test Pixel 4a a
  * leftover mock in /usr/local/sbin answered every `rm` with exit 0.
  */
@@ -23,13 +23,13 @@ class BashWrapperCleanupTest {
     }
 
     @Test
-    fun `the temp script is removed with busybox by absolute path`() {
-        assertTrue(wrapper.contains("""/bin/busybox rm -f /tmp/.minis-exec-\${'$'}\${'$'}.sh; exit \${'$'}rc )"""))
+    fun `the temp script is removed with rm by absolute path`() {
+        assertTrue(wrapper.contains("""/usr/bin/rm -f /tmp/.minis-exec-\${'$'}\${'$'}.sh; exit \${'$'}rc )"""))
     }
 
     @Test
     fun `no rm in the wrapper is looked up in PATH`() {
-        val bare = Regex("""(?<!/bin/busybox )\brm -""").findAll(wrapper).map { it.value }.toList()
+        val bare = Regex("""(?<!/usr/bin/)\brm -""").findAll(wrapper).map { it.value }.toList()
         assertEquals(emptyList<String>(), bare)
     }
 
@@ -41,12 +41,14 @@ class BashWrapperCleanupTest {
     }
 
     @Test
-    fun `the bundled rootfs has busybox at that path and sh is a link to it`() {
+    fun `the bundled rootfs has coreutils rm at that path and sh is bash`() {
         val tar = generateSequence(File("").absoluteFile) { it.parentFile }
             .flatMap { sequenceOf(File(it, "src/main/assets"), File(it, "app/src/main/assets"), File(it, "src/android/app/src/main/assets")) }
-            .map { File(it, "alpine-minirootfs.tar.gz") }
+            .map { File(it, "archlinuxarm-rootfs.tar.gz") }
             .firstOrNull { it.isFile }
-        assertTrue("alpine-minirootfs.tar.gz not found", tar != null)
+        // The rootfs is a build artifact (scripts/prepare_android_sandbox.sh);
+        // a checkout that has not built it yet has nothing to check.
+        org.junit.Assume.assumeTrue("archlinuxarm-rootfs.tar.gz not built", tar != null)
         val entries = HashMap<String, Pair<Char, String>>()
         GZIPInputStream(tar!!.inputStream().buffered()).use { input ->
             val header = ByteArray(512)
@@ -63,10 +65,10 @@ class BashWrapperCleanupTest {
                 }
             }
         }
-        val busybox = entries["bin/busybox"]
-        assertTrue("bin/busybox is a regular file", busybox != null && (busybox.first == '0' || busybox.first == '\u0000'))
-        assertEquals("/bin/busybox", entries["bin/sh"]?.second)
-        assertEquals("/bin/busybox", entries["bin/rm"]?.second)
+        val rm = entries["usr/bin/rm"]
+        assertTrue("usr/bin/rm is a regular file", rm != null && (rm.first == '0' || rm.first == '\u0000'))
+        assertEquals("usr/bin", entries["bin"]?.second)
+        assertEquals("bash", entries["usr/bin/sh"]?.second)
     }
 
     private fun readFully(input: java.io.InputStream, buf: ByteArray): Boolean {

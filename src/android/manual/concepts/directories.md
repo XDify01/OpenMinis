@@ -26,7 +26,7 @@ Each chat sees its own copy; another chat cannot see it. Deleted together with t
 | mounts/<name>/ | folders the user mounted (concepts/mounts.md) |
 | docs/ | this manual, read-only, replaced on app update |
 
-- Reset rootfs deletes only the Alpine system (`apk`/`pip` installs, files outside /var/minis). Everything above lives outside the rootfs.
+- Reset rootfs deletes only the Arch Linux ARM system (`pacman`/`pip` installs, files outside /var/minis). Everything above lives outside the rootfs.
 - Backup and sync of these folders: not verified on this platform; ask the user or check Settings.
 
 ## 常见问法

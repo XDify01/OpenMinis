@@ -89,7 +89,7 @@ class FileGuardCenterTest {
     // MARK: What is not asked about
 
     @Test fun `a delete outside every protected folder just happens`() {
-        val result = center.evaluate(request("/host/alpine-rootfs/tmp/x"))
+        val result = center.evaluate(request("/host/archlinuxarm-rootfs/tmp/x"))
         assertEquals(FileGuardVerdict.PROCEED, result.verdict)
         assertEquals(FileGuardPass.UNPROTECTED, result.pass)
         assertEquals(0, slices)

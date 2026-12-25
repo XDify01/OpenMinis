@@ -34,7 +34,7 @@ see_also: cli/_map.md, faq/ish-limits.md
 <!--@platform android-->
 | | this device (Android) |
 |---|---|
-| Linux shell | PRoot, Alpine (faq/ish-limits.md) |
+| Linux shell | PRoot, Arch Linux ARM aarch64 (faq/ish-limits.md) |
 | system commands | `android-*`: calendar, contacts, photos, notifications, accessibility (android-a11y-cli), Shizuku (android-shizuku-cli), ... (cli/_map.md) |
 | Minis commands | `minis-*` (cli/_map.md); minis-debug only in dev builds |
 | ffmpeg | not bundled |

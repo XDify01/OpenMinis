@@ -43,7 +43,8 @@ object ContainerDns {
     }
 
     /**
-     * musl (Alpine) reads at most this many `nameserver` lines (MAXNS); the
+     * The guest's resolver (glibc on Arch Linux ARM, as musl before it) reads
+     * at most this many `nameserver` lines (MAXNS); the
      * rest are ignored. Extra entries are still written — they do no harm —
      * but the editor says so.
      */

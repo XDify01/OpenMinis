@@ -263,6 +263,7 @@ object SeccompFallbackPolicy {
      */
     private val STRONG_CONTEXT = Regex(
         """\b(getcwd|chdir|fchdir)\b|can't cd to|(^|\s|:)(cd|pwd): |Error loading shared library \S+: Function not implemented|""" +
+            """error while loading shared libraries: \S+: .*Function not implemented|""" +
             """Error relocating \S+: |\bexecve?\b""",
         RegexOption.IGNORE_CASE,
     )
@@ -342,8 +343,12 @@ object SeccompFallbackPolicy {
         "md5sum", "sha1sum", "sha256sum", "du", "df", "ldd", "scanelf", "busybox",
     )
 
-    /** apk subcommands that only read the database. */
-    private val READ_ONLY_APK = setOf("--version", "-V", "info", "search", "list", "policy", "stats", "dot")
+    /**
+     * pacman operations that only read a database: every `-Q…` query,
+     * `-S` with only s/i/l/g/p (search, info, list, groups, print), and
+     * version/help. Anything with y/u or an install target writes.
+     */
+    private val READ_ONLY_PACMAN = Regex("""^(-Q[A-Za-z]*|-S[silgp]+|--version|-V|-h|--help)$""")
 
     /**
      * True when re-running [command] once cannot repeat a side effect.
@@ -370,7 +375,11 @@ object SeccompFallbackPolicy {
         return segments.all { segmentIsReadOnly(it) }
     }
 
-    private val LOADER_FAILURE = Regex("""Error loading shared library|Error relocating""")
+    // musl wording ("Error loading shared library", "Error relocating") and
+    // glibc's ld.so wording ("error while loading shared libraries", "symbol
+    // lookup error"). The guest is Arch Linux ARM (glibc) now; the musl forms
+    // stay so a user-installed musl binary is still recognised.
+    private val LOADER_FAILURE = Regex("""Error loading shared library|Error relocating|error while loading shared libraries|symbol lookup error""")
     private val EXIT_SUFFIX = Regex("""^\(?exit (code|status)[: ]*-?\d+\)?$""", RegexOption.IGNORE_CASE)
 
     private fun segmentIsReadOnly(segment: String): Boolean {
@@ -379,7 +388,10 @@ object SeccompFallbackPolicy {
         val rest = words.dropWhile { Regex("""^[A-Za-z_][A-Za-z0-9_]*=.*""").matches(it) }
         val first = rest.firstOrNull() ?: return false
         val name = first.substringAfterLast('/')
-        if (name == "apk") return rest.getOrNull(1) in READ_ONLY_APK
+        if (name == "pacman") {
+            val op = rest.getOrNull(1) ?: return false
+            return READ_ONLY_PACMAN.matches(op) && rest.drop(2).none { it.startsWith("-") && it.contains(Regex("[yu]")) && !it.startsWith("--") }
+        }
         if (name == "busybox") return rest.size >= 2 && segmentIsReadOnly(rest.drop(1).joinToString(" "))
         return name in READ_ONLY_COMMANDS
     }
@@ -387,13 +399,14 @@ object SeccompFallbackPolicy {
     // ---- [FIX-261030-12] self-check probe ----------------------------------
 
     /**
-     * Run once under each mode when a storm fires. `cd` and busybox's
+     * Run once under each mode when a storm fires. `cd` and coreutils'
      * `/bin/pwd` go through chdir and getcwd, the two syscalls proot voids
-     * and emulates; `apk --version` loads libssl/libcrypto through musl's
-     * loader. All three are in every Alpine minirootfs (apk only when it was
-     * not removed, hence the guard). Tens of milliseconds on a desktop.
+     * and emulates; `pacman --version` loads libalpm, libarchive, libcurl and
+     * libssl through glibc's loader. All three are in the shipped Arch Linux
+     * ARM base (pacman only when it was not removed, hence the guard). Tens of
+     * milliseconds on a desktop.
      */
-    const val PROBE_COMMAND = "cd /tmp && /bin/pwd && { [ ! -x /sbin/apk ] || /sbin/apk --version; }"
+    const val PROBE_COMMAND = "cd /tmp && /bin/pwd && { [ ! -x /usr/bin/pacman ] || /usr/bin/pacman --version; }"
 
     /** Probe timeout: far above its runtime, far below a command's. */
     const val PROBE_TIMEOUT_MS = 20_000L

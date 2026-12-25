@@ -84,20 +84,20 @@ enum class MirrorCategory(
     val displayName: String,
     val configPath: String,
 ) {
-    ALPINE("alpine", "Alpine APK", "etc/apk/repositories"),
+    PACMAN("archlinuxarm", "Arch Linux ARM pacman", "etc/pacman.d/mirrorlist"),
     PIP("pip", "Python pip", "etc/pip/pip.conf"),
     NPM("npm", "Node.js npm", "root/.npmrc");
 
     val icon: ImageVector
         get() = when (this) {
-            ALPINE -> Icons.Filled.Terrain
+            PACMAN -> Icons.Filled.Terrain
             PIP -> Icons.Filled.Inventory2
             NPM -> Icons.Outlined.Javascript
         }
 
     val iconColor: Color
         get() = when (this) {
-            ALPINE -> Color(0xFF007AFF)
+            PACMAN -> Color(0xFF1793D1)
             PIP -> Color(0xFF34C759)
             NPM -> Color(0xFFFF3B30)
         }
@@ -124,10 +124,11 @@ data class MirrorTestResult(
 // ─── Mirror Definitions ──────────────────────────────────────────────────────
 
 object MirrorCatalog {
-    private const val ALPINE_PROBE = "v3.21/main/aarch64/APKINDEX.tar.gz"
+    /** Relative to a mirror's base URL: the core repo's database for aarch64. */
+    private const val PACMAN_PROBE = "aarch64/core/core.db"
 
-    private fun alpine(id: String, name: String, url: String, region: String, official: Boolean = false) =
-        MirrorEntry("alpine.$id", name, url, url + ALPINE_PROBE, MirrorCategory.ALPINE, region, official)
+    private fun alarm(id: String, name: String, url: String, region: String, official: Boolean = false) =
+        MirrorEntry("archlinuxarm.$id", name, url, url + PACMAN_PROBE, MirrorCategory.PACMAN, region, official)
 
     private fun pip(id: String, name: String, url: String, region: String, official: Boolean = false) =
         MirrorEntry("pip.$id", name, url, url, MirrorCategory.PIP, region, official)
@@ -135,17 +136,24 @@ object MirrorCatalog {
     private fun npm(id: String, name: String, url: String, region: String, official: Boolean = false) =
         MirrorEntry("npm.$id", name, url, url, MirrorCategory.NPM, region, official)
 
-    val alpineMirrors = listOf(
-        alpine("official", "Official CDN", "https://dl-cdn.alpinelinux.org/alpine/", "Global", official = true),
-        alpine("tuna", "Tsinghua TUNA", "https://mirrors.tuna.tsinghua.edu.cn/alpine/", "China"),
-        alpine("aliyun", "Alibaba", "https://mirrors.aliyun.com/alpine/", "China"),
-        alpine("ustc", "USTC", "https://mirrors.ustc.edu.cn/alpine/", "China"),
-        alpine("huawei", "Huawei", "https://repo.huaweicloud.com/alpine/", "China"),
-        alpine("tencent", "Tencent", "https://mirrors.cloud.tencent.com/alpine/", "China"),
-        alpine("leaseweb", "LEASEWEB UK", "https://mirror.leaseweb.com/alpine/", "Europe"),
-        alpine("rwth", "RWTH Germany", "https://ftp.halifax.rwth-aachen.de/alpine/", "Europe"),
-        alpine("jaist", "JAIST Japan", "https://ftp.jaist.ac.jp/pub/Linux/alpine/", "Asia"),
-        alpine("kakao", "Kakao Korea", "https://mirror.kakao.com/alpine/", "Asia"),
+    // Arch Linux ARM mirrors. The base URL is the directory that holds
+    // `<arch>/<repo>/`; pacman's mirrorlist gets `Server = <base>$arch/$repo`.
+    // The official host load-balances by Geo-IP; the per-country hosts are
+    // the ones its own mirrorlist lists (plain HTTP there, as upstream ships
+    // them — packages are still signature-checked by pacman).
+    val pacmanMirrors = listOf(
+        alarm("official", "Official (Geo-IP)", "http://mirror.archlinuxarm.org/", "Global", official = true),
+        alarm("tuna", "Tsinghua TUNA", "https://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/", "China"),
+        alarm("ustc", "USTC", "https://mirrors.ustc.edu.cn/archlinuxarm/", "China"),
+        alarm("aliyun", "Alibaba", "https://mirrors.aliyun.com/archlinuxarm/", "China"),
+        alarm("bfsu", "BFSU", "https://mirrors.bfsu.edu.cn/archlinuxarm/", "China"),
+        alarm("de", "Germany", "http://de.mirror.archlinuxarm.org/", "Europe"),
+        alarm("dk", "Denmark", "http://dk.mirror.archlinuxarm.org/", "Europe"),
+        alarm("jp", "Japan", "http://jp.mirror.archlinuxarm.org/", "Asia"),
+        alarm("tw", "Taiwan", "http://tw.mirror.archlinuxarm.org/", "Asia"),
+        alarm("au", "Australia", "http://au.mirror.archlinuxarm.org/", "Oceania"),
+        alarm("br", "Brazil", "http://br2.mirror.archlinuxarm.org/", "South America"),
+        alarm("us-fl", "United States (Florida)", "http://fl.us.mirror.archlinuxarm.org/", "North America"),
     )
 
     val pipMirrors = listOf(
@@ -164,10 +172,10 @@ object MirrorCatalog {
         npm("tencent", "Tencent", "https://mirrors.cloud.tencent.com/npm/", "China"),
     )
 
-    val allMirrors: List<MirrorEntry> = alpineMirrors + pipMirrors + npmMirrors
+    val allMirrors: List<MirrorEntry> = pacmanMirrors + pipMirrors + npmMirrors
 
     fun mirrors(category: MirrorCategory): List<MirrorEntry> = when (category) {
-        MirrorCategory.ALPINE -> alpineMirrors
+        MirrorCategory.PACMAN -> pacmanMirrors
         MirrorCategory.PIP -> pipMirrors
         MirrorCategory.NPM -> npmMirrors
     }
@@ -425,7 +433,7 @@ object MirrorSpeedTestViewModel {
         useCustomMirror[category] == true && selectedMirrorId[category] != null
 
     private fun rootfsDataDir(context: Context): File =
-        File(context.applicationContext.filesDir, "alpine-rootfs")
+        com.openminis.app.sandbox.RootfsManager.rootfsDir(context.applicationContext)
 
     private fun applyMirror(context: Context, category: MirrorCategory) {
         val mirror = selectedMirror(category) ?: return
@@ -443,8 +451,7 @@ object MirrorSpeedTestViewModel {
         }
 
         val content = when (category) {
-            MirrorCategory.ALPINE ->
-                "${mirror.baseURL}v3.21/main\n${mirror.baseURL}v3.21/community\n"
+            MirrorCategory.PACMAN -> pacmanMirrorlist(mirror)
             MirrorCategory.PIP -> {
                 val host = try { URI(mirror.baseURL).host ?: "" } catch (_: Exception) { "" }
                 """
@@ -465,6 +472,17 @@ object MirrorSpeedTestViewModel {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to write ${category.configPath}: ${e.message}")
         }
+    }
+
+    /**
+     * /etc/pacman.d/mirrorlist with [mirror] first and the official Geo-IP
+     * host as the fallback pacman tries when the first one fails.
+     */
+    internal fun pacmanMirrorlist(mirror: MirrorEntry): String = buildString {
+        append("# Written by Minis (Settings > Mirrors). Reset the mirror there to restore the stock file.\n")
+        append("Server = ${mirror.baseURL}\$arch/\$repo\n")
+        val official = MirrorCatalog.pacmanMirrors.first { it.isOfficial }
+        if (official.baseURL != mirror.baseURL) append("Server = ${official.baseURL}\$arch/\$repo\n")
     }
 
     private fun restoreOfficial(context: Context, category: MirrorCategory) {

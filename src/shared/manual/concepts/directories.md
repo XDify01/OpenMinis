@@ -39,7 +39,7 @@ Each chat sees its own copy; another chat cannot see it. Deleted together with t
 | docs | no | no | no | yes (re-copied from the app) |
 
 <!--@end-->
-- Reset rootfs deletes only the Alpine system (`apk`/`pip` installs, files outside /var/minis). Everything above lives outside the rootfs.
+- Reset rootfs deletes only the <!--@platform ios,macos,windows-->Alpine system (`apk`/`pip`<!--@end--><!--@platform android-->Arch Linux ARM system (`pacman`/`pip`<!--@end--> installs, files outside /var/minis). Everything above lives outside the rootfs.
 <!--@platform ios,macos-->
 - Offloads are not pruned by age or size (no expiry code found).
 - Before the device is first unlocked after a reboot, mounts read as empty.
