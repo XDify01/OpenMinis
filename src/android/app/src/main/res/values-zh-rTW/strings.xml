@@ -2328,6 +2328,8 @@
     <string name="settings_agent_tools_subtitle">允許助理使用哪些選填工具</string>
     <string name="agent_tools_browser">瀏覽器</string>
     <string name="agent_tools_browser_footer">在應用程式內建瀏覽器中瀏覽網頁：開啟頁面、閱讀內容、點擊與輸入。功能已穩定，預設開啟。關閉後該工具會從所有對話中移除，模型完全看不到它。</string>
+    <string name="agent_tools_background">背景工作與終端機</string>
+    <string name="agent_tools_background_footer">讓助理在背景執行耗時的指令（建置、安裝、伺服器），並跨多輪操作互動式終端機（REPL、提示輸入、全螢幕程式）。它們會在完成、被關閉或對話關閉時停止。關閉後，這兩個工具會從所有對話中移除。</string>
     <string name="agent_tools_agents">代理任務</string>
     <string name="agent_tools_agents_footer">把獨立的子任務交給子代理，在其各自的隱藏工作階段中完成並回報結果。同一個工具也讓助理查看或停止已經派出的子代理。名冊在「設定 › 代理任務 › 子代理」中設定。</string>
     <string name="settings_agents">子代理任務</string>

@@ -2358,6 +2358,8 @@
     <string name="settings_agent_tools_subtitle">エージェントが使用できるオプションのツール</string>
     <string name="agent_tools_browser">ブラウザ操作</string>
     <string name="agent_tools_browser_footer">アプリ内ブラウザでウェブを閲覧します：ページを開いて読み、クリックや入力を行います。安定しておりデフォルトでオンです。オフにするとこのツールはすべての会話から取り除かれ、モデルはその存在を認識しません。</string>
+    <string name="agent_tools_background">バックグラウンドジョブとターミナル</string>
+    <string name="agent_tools_background_footer">エージェントが時間のかかるコマンド（ビルド、インストール、サーバー）をバックグラウンドで実行し、対話型ターミナル（REPL、プロンプト、全画面プログラム）を複数のターンにわたって操作できるようにします。終了したとき、閉じられたとき、またはチャットを閉じたときに停止します。オフにすると、両方のツールがすべての会話から削除されます。</string>
     <string name="agent_tools_agents">エージェント</string>
     <string name="error_tls_untrusted">%1$s のセキュリティ証明書を検証できませんでした（信頼されたルートがありません）。一般的な原因：HTTPS を再署名するプロキシ、VPN、パケットキャプチャアプリ（公式モデルサービスはシステム証明書のみを信頼します）、自己署名証明書や中間証明書が欠けているセルフホストまたは中継エンドポイント、HTTPS を傍受するネットワークなど。キャプチャツールやプロキシをオフにして再試行するか、そのエンドポイントの証明書設定を確認してください。</string>
     <string name="error_tls_expired_or_clock">%1$s の証明書は期限切れか、まだ有効ではありません。このスマートフォンの日付と時刻が正しいか確認してください（自動時刻をオンにしてください）。正しい場合は、サービスの証明書の期限が切れています。</string>

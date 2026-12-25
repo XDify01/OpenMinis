@@ -2025,6 +2025,8 @@
     <string name="settings_agent_tools_subtitle">Mely opcionális eszközöket használhatja az ügynök</string>
     <string name="agent_tools_browser">Böngészőhasználat</string>
     <string name="agent_tools_browser_footer">Böngéssz a weben az appon belüli böngészőben: nyiss meg oldalakat, olvasd el őket, kattints és gépelj. Stabil, és alapértelmezés szerint be van kapcsolva. Kikapcsolva az eszköz minden beszélgetésből eltűnik — a modell egyáltalán nem látja.</string>
+    <string name="agent_tools_background">Háttérfeladatok és terminálok</string>
+    <string name="agent_tools_background_footer">Lehetővé teszi, hogy az ügynök hosszú parancsokat futtasson a háttérben (buildek, telepítések, szerverek), és interaktív terminálokat kezeljen (REPL-ek, kérdések, teljes képernyős programok) több körön át. Leállnak, ha befejeződnek, ha bezárják őket, vagy ha bezárul a csevegés. Kikapcsolva mindkét eszköz eltűnik minden beszélgetésből.</string>
     <string name="agent_tools_agents">Ügynökök</string>
     <string name="agent_tools_agents_footer">Önálló részfeladatok átadása alügynököknek, amelyek saját rejtett munkamenetükben dolgoznak, és jelentést tesznek. Ugyanezzel az eszközzel az asszisztens ellenőrizheti vagy leállíthatja, amit elindított. A listát a Beállítások › Ügynökök › Alügynökök alatt állíthatod be.</string>
     <string name="settings_agents">Alügynökök</string>

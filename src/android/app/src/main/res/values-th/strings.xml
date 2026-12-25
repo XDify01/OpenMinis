@@ -2307,6 +2307,8 @@
     <string name="settings_agent_tools_subtitle">เครื่องมือเสริมที่ Agent ใช้ได้</string>
     <string name="agent_tools_browser">Browser Use</string>
     <string name="agent_tools_browser_footer">เรียกดูเว็บในเบราว์เซอร์ในแอป: เปิดหน้า อ่าน คลิก และพิมพ์ เสถียรและเปิดไว้เป็นค่าเริ่มต้น เมื่อปิด เครื่องมือจะถูกลบออกจากทุกการสนทนา — โมเดลจะไม่เห็นเลย</string>
+    <string name="agent_tools_background">งานเบื้องหลังและเทอร์มินัล</string>
+    <string name="agent_tools_background_footer">ให้ Agent รันคำสั่งที่ใช้เวลานานในเบื้องหลัง (บิลด์ การติดตั้ง เซิร์ฟเวอร์) และควบคุมเทอร์มินัลแบบโต้ตอบ (REPL พรอมต์ โปรแกรมเต็มหน้าจอ) ได้ต่อเนื่องหลายรอบ จะหยุดเมื่อทำงานเสร็จ ถูกปิด หรือเมื่อปิดแชท เมื่อปิดไว้ เครื่องมือทั้งสองจะถูกนำออกจากทุกการสนทนา</string>
     <string name="agent_tools_agents">Agent</string>
     <string name="agent_settings_allow">อนุญาต Agent</string>
     <string name="agent_settings_sub_model">โมเดลสำหรับงานง่าย</string>

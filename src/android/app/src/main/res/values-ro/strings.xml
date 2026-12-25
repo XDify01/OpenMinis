@@ -2339,6 +2339,8 @@
     <string name="settings_agent_tools_subtitle">Ce instrumente opționale poate folosi agentul</string>
     <string name="agent_tools_browser">Folosire browser</string>
     <string name="agent_tools_browser_footer">Navighează pe web în browserul din aplicație: deschide pagini, citește-le, dă clic și scrie. Stabil și activat implicit. Când este dezactivat, instrumentul este eliminat din toate conversațiile — modelul nu îl vede deloc.</string>
+    <string name="agent_tools_background">Sarcini în fundal și terminale</string>
+    <string name="agent_tools_background_footer">Permite agentului să ruleze comenzi lungi în fundal (build-uri, instalări, servere) și să controleze terminale interactive (REPL-uri, solicitări, programe pe tot ecranul) pe parcursul mai multor ture. Se opresc când se termină, când sunt închise sau când se închide chatul. Când este dezactivat, ambele instrumente sunt eliminate din toate conversațiile.</string>
     <string name="agent_tools_agents">Agenți</string>
     <string name="agent_settings_allow">Permite agenții</string>
     <string name="agent_settings_sub_model">Model pentru sarcini simple</string>

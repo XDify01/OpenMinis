@@ -2321,6 +2321,8 @@
     <string name="settings_agent_tools_subtitle">Aling mga opsyonal na tool ang maaaring gamitin ng agent</string>
     <string name="agent_tools_browser">Browser Use</string>
     <string name="agent_tools_browser_footer">Mag-browse sa web gamit ang in-app browser: magbukas ng mga page, basahin ang mga ito, mag-click at mag-type. Stable at naka-on bilang default. Kapag naka-off, aalisin ang tool sa lahat ng usapan — hindi ito makikita ng model.</string>
+    <string name="agent_tools_background">Mga Background Job at Terminal</string>
+    <string name="agent_tools_background_footer">Hinahayaan ang agent na magpatakbo ng mahahabang command sa background (build, install, server) at kontrolin ang mga interactive na terminal (REPL, prompt, full-screen na program) sa maraming turn. Humihinto ang mga ito kapag tapos na, isinara, o isinara ang chat. Kapag naka-off, inaalis ang dalawang tool sa bawat usapan.</string>
     <string name="agent_tools_agents">Mga Agent</string>
     <string name="agent_settings_allow">Payagan ang mga agent</string>
     <string name="agent_settings_sub_model">Model para sa mga simpleng gawain</string>

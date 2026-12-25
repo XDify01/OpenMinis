@@ -2331,6 +2331,8 @@
     <string name="settings_agent_tools_subtitle">에이전트가 사용할 수 있는 선택적 도구</string>
     <string name="agent_tools_browser">브라우저 사용</string>
     <string name="agent_tools_browser_footer">앱 내 브라우저로 웹을 탐색합니다. 페이지 열기, 읽기, 클릭, 입력이 가능합니다. 안정적이며 기본적으로 켜져 있습니다. 끄면 모든 대화에서 이 도구가 제거되어 모델에 전혀 보이지 않습니다.</string>
+    <string name="agent_tools_background">백그라운드 작업 및 터미널</string>
+    <string name="agent_tools_background_footer">에이전트가 오래 걸리는 명령(빌드, 설치, 서버)을 백그라운드에서 실행하고 대화형 터미널(REPL, 프롬프트, 전체 화면 프로그램)을 여러 턴에 걸쳐 조작할 수 있게 합니다. 완료되거나 닫히거나 채팅을 닫으면 멈춥니다. 끄면 두 도구가 모든 대화에서 제거됩니다.</string>
     <string name="agent_tools_agents">에이전트</string>
     <string name="agent_settings_allow">에이전트 허용</string>
     <string name="agent_settings_sub_model">간단한 작업용 모델</string>

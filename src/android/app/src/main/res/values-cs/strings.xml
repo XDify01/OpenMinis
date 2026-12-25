@@ -2039,6 +2039,8 @@
     <string name="settings_agent_tools_subtitle">Které volitelné nástroje smí agent používat</string>
     <string name="agent_tools_browser">Ovládání prohlížeče</string>
     <string name="agent_tools_browser_footer">Prohlížej web ve vestavěném prohlížeči: otevírej stránky, čti je, klikej a piš. Stabilní a ve výchozím stavu zapnuté. Když je vypnuté, nástroj se odebere ze všech konverzací — model ho vůbec nevidí.</string>
+    <string name="agent_tools_background">Úlohy na pozadí a terminály</string>
+    <string name="agent_tools_background_footer">Umožní agentovi spouštět dlouhé příkazy na pozadí (sestavení, instalace, servery) a ovládat interaktivní terminály (REPL, výzvy, celoobrazovkové programy) napříč více tahy. Skončí, když doběhnou, když se zavřou nebo když se zavře chat. Když je vypnuto, oba nástroje se odeberou ze všech konverzací.</string>
     <string name="agent_tools_agents">Agenti</string>
     <string name="agent_tools_agents_footer">Předávej samostatné dílčí úkoly podagentům, kteří pracují ve vlastních skrytých relacích a podávají zprávu. Stejný nástroj také umožňuje asistentovi kontrolovat nebo zastavit, co spustil. Seznam nastavíš v Nastavení › Agenti › Podagenti.</string>
     <string name="settings_agents">Podagenti</string>

@@ -154,7 +154,7 @@ class NetworkCoverageTest {
             assertHas(f, "NetworkUrlRequest.open(", "NetworkHttp.DEFAULT_TAG")
         }
         assertHas("browser/BrowserTabPool.kt", "NetworkScope.BROWSER.tag, url,")
-        assertHas("agent/shell/OnDemandBash.kt", "NetworkScope.SHELL.tag, APK_PROBE_URL, \"HEAD\"")
+        assertHas("agent/shell/OnDemandBash.kt", "NetworkScope.SHELL.tag, PACMAN_PROBE_URL, \"HEAD\"")
     }
 
     /** [FEAT-261021-18] G8 / G4b / G5: what the diagnostics now check and say. */

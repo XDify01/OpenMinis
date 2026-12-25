@@ -2301,6 +2301,8 @@
     <string name="settings_agent_tools_subtitle">允许助手使用哪些可选工具</string>
     <string name="agent_tools_browser">浏览器</string>
     <string name="agent_tools_browser_footer">在应用内浏览器中访问网页：打开页面、阅读内容、点击和输入。功能已稳定，默认开启。关闭后该工具会从所有对话中移除，模型完全看不到它。</string>
+    <string name="agent_tools_background">后台任务与终端</string>
+    <string name="agent_tools_background_footer">允许助手在后台运行耗时命令（构建、安装、服务器），并跨多轮操作交互式终端（REPL、提示输入、全屏程序）。它们在完成、被关闭或对话关闭时停止。关闭后，这两个工具会从所有对话中移除。</string>
     <string name="agent_tools_agents">代理任务</string>
     <string name="agent_tools_agents_footer">把独立的子任务交给子代理，在其各自的隐藏会话中完成并回报结果。同一个工具也让助手查看或停止已经派出的子代理。名册在“设置 › 代理任务 › 子代理”中配置。</string>
     <string name="settings_agents">子代理任务</string>

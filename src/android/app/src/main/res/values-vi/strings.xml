@@ -2481,6 +2481,8 @@
     <string name="settings_agent_tools_subtitle">Những công cụ tùy chọn mà tác nhân được phép dùng</string>
     <string name="agent_tools_browser">Sử dụng trình duyệt</string>
     <string name="agent_tools_browser_footer">Duyệt web bằng trình duyệt trong ứng dụng: mở trang, đọc trang, nhấp và nhập. Ổn định và được bật theo mặc định. Khi tắt, công cụ này bị gỡ khỏi mọi cuộc trò chuyện — mô hình hoàn toàn không nhìn thấy nó.</string>
+    <string name="agent_tools_background">Tác vụ nền và terminal</string>
+    <string name="agent_tools_background_footer">Cho phép tác nhân chạy các lệnh dài ở chế độ nền (build, cài đặt, máy chủ) và điều khiển terminal tương tác (REPL, lời nhắc, chương trình toàn màn hình) qua nhiều lượt. Chúng dừng khi hoàn tất, khi bị đóng hoặc khi cuộc trò chuyện bị đóng. Khi tắt, cả hai công cụ bị gỡ khỏi mọi cuộc trò chuyện.</string>
     <string name="agent_tools_agents">Tác nhân</string>
     <string name="agent_tools_agents_footer">Giao các tác vụ con độc lập cho tác nhân con; chúng làm việc trong phiên ẩn riêng rồi báo cáo lại. Công cụ này cũng cho phép trợ lý kiểm tra hoặc dừng những gì nó đã khởi chạy. Cấu hình danh sách trong Cài đặt › Tác nhân › Tác nhân con.</string>
     <string name="settings_agents">Tác nhân con</string>

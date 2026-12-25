@@ -2323,6 +2323,8 @@
     <string name="settings_agent_tools_subtitle">Quais ferramentas opcionais o agente pode usar</string>
     <string name="agent_tools_browser">Uso do navegador</string>
     <string name="agent_tools_browser_footer">Navegue na web no navegador do app: abra páginas, leia, clique e digite. Estável e ativado por padrão. Quando desativado, a ferramenta é removida de todas as conversas — o modelo nem a vê.</string>
+    <string name="agent_tools_background">Tarefas em segundo plano e terminais</string>
+    <string name="agent_tools_background_footer">Permite que o agente execute comandos longos em segundo plano (builds, instalações, servidores) e controle terminais interativos (REPLs, prompts, programas em tela cheia) ao longo de vários turnos. Eles param quando terminam, quando são fechados ou quando o chat é fechado. Quando desativado, as duas ferramentas são removidas de todas as conversas.</string>
     <string name="agent_tools_agents">Agentes</string>
     <string name="agent_settings_allow">Permitir agentes</string>
     <string name="agent_settings_sub_model">Modelo para tarefas simples</string>

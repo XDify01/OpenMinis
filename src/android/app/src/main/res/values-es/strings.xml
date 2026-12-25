@@ -2348,6 +2348,8 @@
     <string name="settings_agent_tools_subtitle">Qué herramientas opcionales puede usar el agente</string>
     <string name="agent_tools_browser">Uso del navegador</string>
     <string name="agent_tools_browser_footer">Navega por la web en el navegador integrado: abre páginas, léelas, haz clic y escribe. Estable y activado por defecto. Si se desactiva, la herramienta se quita de todas las conversaciones: el modelo ni siquiera la ve.</string>
+    <string name="agent_tools_background">Tareas en segundo plano y terminales</string>
+    <string name="agent_tools_background_footer">Permite al agente ejecutar comandos largos en segundo plano (compilaciones, instalaciones, servidores) y manejar terminales interactivas (REPL, preguntas, programas a pantalla completa) a lo largo de varios turnos. Se detienen al terminar, al cerrarse o al cerrar el chat. Si se desactiva, ambas herramientas se quitan de todas las conversaciones.</string>
     <string name="agent_tools_agents">Agentes</string>
     <string name="agent_settings_allow">Permitir agentes</string>
     <string name="agent_settings_sub_model">Modelo para tareas simples</string>

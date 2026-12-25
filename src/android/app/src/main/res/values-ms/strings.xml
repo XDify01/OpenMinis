@@ -2307,6 +2307,8 @@
     <string name="settings_agent_tools_subtitle">Alat pilihan yang boleh digunakan ejen</string>
     <string name="agent_tools_browser">Penggunaan Pelayar</string>
     <string name="agent_tools_browser_footer">Layari web dalam pelayar dalam aplikasi: buka halaman, baca, klik dan taip. Stabil dan aktif secara lalai. Apabila dimatikan, alat ini dialih keluar daripada setiap perbualan — model tidak melihatnya langsung.</string>
+    <string name="agent_tools_background">Kerja Latar Belakang &amp; Terminal</string>
+    <string name="agent_tools_background_footer">Membenarkan ejen menjalankan arahan panjang di latar belakang (binaan, pemasangan, pelayan) dan mengendalikan terminal interaktif (REPL, gesaan, program skrin penuh) merentas beberapa giliran. Ia berhenti apabila selesai, ditutup, atau apabila sembang ditutup. Apabila dimatikan, kedua-dua alat dialih keluar daripada setiap perbualan.</string>
     <string name="agent_tools_agents">Ejen</string>
     <string name="agent_settings_allow">Benarkan ejen</string>
     <string name="agent_settings_sub_model">Model untuk tugas mudah</string>
