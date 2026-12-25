@@ -243,7 +243,9 @@ object PRootKernel {
         // proxy (and packet-capture tools like Charles / mitmproxy just work).
         // PROXY_CHANGE_ACTION is wired up in MinisApp so live shells pick up
         // proxy toggles without a restart.
-        customEnvironment.putAll(systemProxyEnv(context))
+        // While a minis-firewall policy runs its loopback proxy, that proxy
+        // takes the system proxy's place (see proxyEnv).
+        customEnvironment.putAll(proxyEnv(context))
 
         // Register global bind mounts so direct file I/O tools (file_read, file_edit)
         // can resolve /var/minis/{memory,skills,shared}/... (idempotent).
@@ -259,6 +261,11 @@ object PRootKernel {
         // can intercept. The stub's content is irrelevant — proot rewrites
         // the execve before it runs.
         installHandlerStubs(rootfsManager.rootfsDir)
+
+        // Host bridge: /run status files, Android event hooks, minis-firewall
+        // (idempotent; MinisApp already started it, this covers a rootfs that
+        // only now exists).
+        com.openminis.app.sandbox.hostbridge.HostStatusPublisher.start(context, rootfsManager.rootfsDir)
 
         // [FEAT-261103-02] Bind targets for the global dirs. A fresh rootfs
         // gets them from RootfsManager; one extracted by an older build has
@@ -827,12 +834,19 @@ object PRootKernel {
     }
 
     /**
+     * The proxy variables for the sandbox: the minis-firewall loopback proxy
+     * while a policy other than `allow` runs it, else the system proxy.
+     */
+    fun proxyEnv(context: Context): Map<String, String> =
+        com.openminis.app.sandbox.hostbridge.SandboxHttpProxy.envBlock() ?: systemProxyEnv(context)
+
+    /**
      * Recompute proxy env vars and update customEnvironment. Returns the map
      * that was written so callers can propagate to live shells via
      * [ExecutionCoordinator.broadcastProxyChange].
      */
     fun updateProxy(context: Context): Map<String, String> {
-        val env = systemProxyEnv(context)
+        val env = proxyEnv(context)
         customEnvironment.putAll(env)
         val hasProxy = env["http_proxy"].orEmpty().isNotEmpty()
         Log.i(TAG, "Updated proxy — ${if (hasProxy) "active=${env["http_proxy"]}" else "cleared"}")

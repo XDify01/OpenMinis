@@ -214,5 +214,46 @@ internal object OffloadKnownOptions {
                 "disabled",
             ),
         ),
+        // Host bridge CLIs (ported from OpenMinis-Linux). minis-on-event stops
+        // reading options at `--`; what follows is the hook's own command line.
+        "minis-toast" to Known(
+            values = setOf(
+                "text",
+            ),
+            flags = setOf(
+                "long",
+            ),
+        ),
+        "minis-notify" to Known(
+            values = setOf(
+                "action-command", "action-command-2", "action-command-3", "action-label", "action-label-2",
+                "action-label-3", "body", "id", "message", "title",
+            ),
+            flags = setOf(
+                "silent",
+            ),
+        ),
+        "minis-on-event" to Known(
+            values = setOf(
+                "command",
+            ),
+            flags = emptySet(),
+        ),
+        "minis-doze" to Known(
+            values = emptySet(),
+            flags = emptySet(),
+        ),
+        "minis-firewall" to Known(
+            values = setOf(
+                "limit",
+            ),
+            flags = setOf(
+                "strict",
+            ),
+        ),
+        "minis-ps" to Known(
+            values = emptySet(),
+            flags = emptySet(),
+        ),
     )
 }

@@ -29,11 +29,17 @@ Prefix rule: `android-*` = Android system features (calendar, photos, contacts, 
 | `minis-browser-use` | minis-* | Drive the in-app WebView from the shell | cli/minis-browser-use.md |
 | `minis-config` | minis-* | read or change Minis app settings (logged + revertable) | cli/minis-config.md |
 | `minis-debug` | minis-* | CLI for the in-app DebugServer JSON-RPC (debug builds only) | cli/minis-debug.md |
+| `minis-doze` | minis-* | battery optimisation / Doze state | cli/minis-doze.md |
+| `minis-firewall` | minis-* | sandbox network policy (no root, no VpnService) | cli/minis-firewall.md |
 | `minis-mcp-cli` | minis-* | MCP (Model Context Protocol) client for the Minis agent. | cli/minis-mcp-cli.md |
 | `minis-model-use` | minis-* | list, search, and invoke LLM models | cli/minis-model-use.md |
+| `minis-notify` | minis-* | post a notification with optional action buttons | cli/minis-notify.md |
+| `minis-on-event` | minis-* | run a guest command when an Android event happens | cli/minis-on-event.md |
 | `minis-open` | minis-* | open a URL or a chat resource inside Minis (`minis-open --help` prints a short usage on iOS / macOS; on Android / Windows it prints "not a URL or chat resource, ignoring: --help" and exits 0) | cli/minis-open.md |
+| `minis-ps` | minis-* | processes visible to Minis (Android hidepid) | cli/minis-ps.md |
 | `minis-scheduled` | minis-* | manage timed AI tasks (the same tasks as Settings › Scheduled Tasks). | cli/minis-scheduled.md |
 | `minis-sessions-cli` | minis-* | Query historical chat sessions and messages | cli/minis-sessions-cli.md |
+| `minis-toast` | minis-* | show a short Android toast | cli/minis-toast.md |
 | `trash` | other | Minis's Trash: files deleted in protected folders, kept until they expire | cli/trash.md |
 
 ## 常见问法
