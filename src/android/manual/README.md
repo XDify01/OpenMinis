@@ -20,6 +20,7 @@ Read-only built-in manual about Minis itself on this device. Search, don't brows
 | 服务商, provider, API key, $$ENV, 模型能力 | config/providers.md |
 | 备份, 恢复, 换机, .minisbak, WebDAV; 模型列表, 刷新, 手动加模型 ID | faq/backup-restore.md, faq/model-list.md |
 
+| 后台任务, background_job, 长任务, 日志; 交互终端, agent_terminal, REPL, TUI | concepts/background-jobs.md |
 | 生图, 语音, TTS, ASR, 视频, imageEndpointMode, minis-model-use | config/image-voice-video.md |
 | 环境变量, envvars, 隐私模式 | config/envvars.md |
 | Tailscale, 代理, proxy, 网络路由, DNS | config/network-tailscale.md |

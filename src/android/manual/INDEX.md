@@ -33,6 +33,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - add custom model: faq/model-list.md
 - add provider: config/providers.md
 - agent loop: config/image-voice-video.md
+- agent_terminal: concepts/background-jobs.md
 - agg: faq/ish-limits.md
 - alarm: cli/android-alarm.md
 - all_proxy: config/envvars.md, config/network-tailscale.md
@@ -65,7 +66,9 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - auth key: config/network-tailscale.md
 - authorization_denied: cli/trash.md
 - available_skills: concepts/skills.md
+- background job: concepts/background-jobs.md
 - background server: faq/ish-limits.md
+- background_job: concepts/background-jobs.md
 - backup: faq/backup-restore.md
 - backup & restore: faq/backup-restore.md
 - backup destinations: faq/backup-restore.md
@@ -106,6 +109,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - delete confirmation: concepts/file-protection.md
 - delete guard: concepts/file-protection.md
 - deletion refused by the user: concepts/file-protection.md
+- detached: concepts/background-jobs.md
 - device: cli/android-device.md
 - directory: concepts/directories.md
 - disabled: config/envvars.md
@@ -156,6 +160,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - groups: config/providers.md, config/topics/_collections.md
 - hidden: faq/model-list.md
 - how to search: README.md
+- htop: concepts/background-jobs.md
 - http_proxy: config/network-tailscale.md
 - image endpoint: config/image-voice-video.md
 - image generation: config/image-voice-video.md
@@ -168,11 +173,15 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - ios 到安卓: faq/backup-restore.md
 - java: faq/ish-limits.md
 - jdk: faq/ish-limits.md
+- job_id: concepts/background-jobs.md
 - json 输出: cli/_gotchas.md
 - keyring: faq/ish-limits.md
+- kill: concepts/background-jobs.md
 - location: cli/android-location.md
 - locked: concepts/mounts.md
+- log: concepts/background-jobs.md
 - long press drag: cli/_gotchas.md
+- long-running: concepts/background-jobs.md
 - mac: faq/backup-restore.md
 - magicdns: config/network-tailscale.md
 - manual: README.md
@@ -225,6 +234,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - nas: faq/backup-restore.md
 - network: config/network-tailscale.md
 - new_chat: deeplinks/routes.md, deeplinks/writing-rules.md
+- nohup: concepts/background-jobs.md
 - not available: platforms.md
 - not found: config/envvars.md
 - not set: errors/config-errors.md
@@ -236,6 +246,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - official repo: concepts/skills.md
 - offload placeholder: errors/tool-errors.md
 - offloads: concepts/directories.md, concepts/minis-url-scheme.md
+- offloads/jobs: concepts/background-jobs.md
 - old_string must not be empty: errors/tool-errors.md
 - open: cli/android-open.md, cli/minis-open.md
 - open_terminal: deeplinks/routes.md, deeplinks/writing-rules.md
@@ -259,12 +270,14 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - prefix: cli/_map.md
 - preview: concepts/minis-url-scheme.md
 - privacy mode: config/envvars.md
+- prompt: concepts/background-jobs.md
 - proot: faq/ish-limits.md, platforms.md
 - protected folders: concepts/file-protection.md
 - provider: config/providers.md
 - providers: config/topics/_collections.md
 - proxies: config/network-tailscale.md, config/topics/_collections.md
 - proxy: config/network-tailscale.md
+- pty: concepts/background-jobs.md
 - pull request: concepts/skills.md
 - purge: cli/trash.md
 - quiet: cli/_gotchas.md
@@ -281,6 +294,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - reminder: cli/minis-scheduled.md
 - remove: config/topics/_collections.md
 - rename over: concepts/file-protection.md
+- repl: concepts/background-jobs.md
 - reset rootfs: concepts/directories.md
 - resolv.conf: config/network-tailscale.md
 - resource url: concepts/minis-url-scheme.md
@@ -300,6 +314,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - second display: cli/_gotchas.md
 - secret: config/envvars.md
 - seedream: config/image-voice-video.md
+- server console: concepts/background-jobs.md
 - sessions-cli: cli/minis-sessions-cli.md
 - settings: cli/minis-config.md
 - settings 路径: deeplinks/routes.md
@@ -319,18 +334,21 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - speak: cli/android-speak.md
 - speech: cli/android-speech.md
 - stderr: cli/_gotchas.md
+- stop 按钮: concepts/background-jobs.md
 - subagents: config/topics/_collections.md
 - tailnet: config/network-tailscale.md
 - tailscale: config/network-tailscale.md
 - temp files: faq/shared-vs-workspace.md
 - testflight: faq/model-list.md
 - this device: platforms.md
+- timeout: concepts/background-jobs.md
 - topic-help: config/topics/_collections.md
 - trash: cli/trash.md, concepts/file-protection.md
 - trigger: concepts/skills.md
 - truncate: concepts/file-protection.md
 - tskey: config/network-tailscale.md
 - tts: config/image-voice-video.md
+- tui: concepts/background-jobs.md
 - tun: config/network-tailscale.md
 - u 盘: concepts/file-protection.md
 - ui displays: cli/_gotchas.md
@@ -343,6 +361,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - user rejected: errors/config-errors.md
 - user_message: errors/config-errors.md
 - video_output: config/image-voice-video.md
+- vim: concepts/background-jobs.md
 - virtual display: cli/_gotchas.md
 - vision: config/providers.md
 - voice input: config/image-voice-video.md
@@ -354,6 +373,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - where to save: faq/shared-vs-workspace.md
 - windows: faq/backup-restore.md
 - workspace: concepts/directories.md, faq/shared-vs-workspace.md
+- y/n: concepts/background-jobs.md
 - zip: concepts/skills.md
 - 上下文窗口: faq/model-list.md
 - 不删除: faq/model-list.md
@@ -363,6 +383,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 中转站: config/providers.md
 - 临时文件: faq/shared-vs-workspace.md
 - 书签失效: concepts/mounts.md
+- 交互式: concepts/background-jobs.md
+- 交互终端: concepts/background-jobs.md
 - 代理: config/network-tailscale.md
 - 会话删除: concepts/directories.md
 - 保存位置: faq/shared-vs-workspace.md
@@ -394,7 +416,9 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 只读: concepts/mounts.md, errors/mounts.md
 - 合并: faq/backup-restore.md
 - 同步: concepts/skills.md
+- 后台任务: concepts/background-jobs.md
 - 后台服务: faq/ish-limits.md
+- 后台运行: concepts/background-jobs.md
 - 命令: README.md, cli/_gotchas.md, cli/_map.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
 - 命令列表: cli/_map.md
 - 哪些功能: platforms.md
@@ -416,6 +440,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 官方仓库: concepts/skills.md
 - 定时: cli/minis-scheduled.md
 - 定时任务: cli/minis-scheduled.md
+- 密码提示: concepts/background-jobs.md
 - 密码短语: faq/backup-restore.md
 - 密钥: config/envvars.md, config/providers.md, faq/backup-restore.md
 - 导入: concepts/skills.md, faq/backup-restore.md
@@ -456,15 +481,18 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 新手机: faq/backup-restore.md
 - 新模型: faq/model-list.md
 - 新模型看不到: faq/model-list.md
+- 日志: concepts/background-jobs.md
 - 旧模型: faq/model-list.md
 - 智能体循环: config/image-voice-video.md
 - 更新: concepts/skills.md
 - 更新 app: faq/model-list.md
 - 更新 tf: faq/model-list.md
 - 服务商: config/providers.md
+- 服务器控制台: concepts/background-jobs.md
 - 未知参数: cli/_gotchas.md
 - 未知路径: deeplinks/writing-rules.md
 - 权限: cli/_gotchas.md
+- 构建: concepts/background-jobs.md
 - 模型 id: faq/model-list.md
 - 模型分组: config/providers.md
 - 模型列表: faq/model-list.md
@@ -488,6 +516,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 确认超时: errors/config-errors.md
 - 禁用变量: config/envvars.md
 - 第三方 skill: concepts/skills.md
+- 终端: concepts/background-jobs.md
+- 编译: concepts/background-jobs.md
 - 编译失败: faq/ish-limits.md
 - 网盘: faq/backup-restore.md
 - 网络: config/network-tailscale.md
@@ -511,6 +541,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 误删: cli/trash.md, concepts/file-protection.md
 - 贡献: concepts/skills.md
 - 资源链接: concepts/minis-url-scheme.md
+- 超时: concepts/background-jobs.md
 - 跨会话: faq/shared-vs-workspace.md
 - 跨卷: concepts/file-protection.md
 - 跨平台: faq/backup-restore.md
@@ -525,7 +556,9 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 重新选择文件夹: concepts/mounts.md
 - 重置 rootfs: concepts/directories.md, faq/ish-limits.md
 - 链接写法: deeplinks/writing-rules.md
+- 长任务: concepts/background-jobs.md
 - 长按拖动: cli/_gotchas.md
+- 长时间命令: concepts/background-jobs.md
 - 隐私模式: config/envvars.md
 - 隐藏模型: faq/model-list.md
 - 集合: config/topics/_collections.md

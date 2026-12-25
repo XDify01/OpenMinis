@@ -61,6 +61,12 @@ Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apac
 | [models.dev](https://github.com/sst/models.dev) catalogue snapshot | iOS bundle / Android `assets/models-dev-api.json` (offline copy of `https://models.dev/api.json`, refreshed at run time) | **MIT** |
 | [tiktoken](https://github.com/openai/tiktoken) `cl100k_base` BPE ranks | iOS `src/ios/Shared/cl100k_base.tiktoken`; the tokenizer in `BPETokenizer.swift` is ported from tiktoken | **MIT** |
 
+## Code adapted from OpenMinis-Linux
+
+Ported from [OpenMinis-Linux](https://github.com/tall-1997/OpenMinis-Linux) (**GPL-3.0**, same licence as this project); adapted files carry a header saying so.
+
+- Background jobs and agent terminals: the `background_job` / `agent_terminal` agent tools (`tools/BackgroundJobTool.kt`, `tools/AgentTerminalTool.kt`) and their registries (`sandbox/jobs/BackgroundJobRegistry.kt`, `sandbox/terminals/AgentTerminals.kt`), after its `JobTools`, `JobRegistry`, `TerminalTools` and `MinisTerminals`.
+
 ## Removed / historical
 
 - **swift-markdown-ui** (MIT) — formerly vendored under `deps/swift-markdown-ui`; no longer referenced by the Xcode project or imported by any source file, and is not part of the open-source tree.
