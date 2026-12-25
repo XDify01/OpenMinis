@@ -290,10 +290,10 @@ class PersistentShell(
         }
         env["TERM"] = "dumb"
         env["PS1"] = ""  // Suppress prompt to avoid polluting output
-        // Timezone: customEnvironment["TZ"] is seeded at PRootKernel.boot(),
-        // but refresh it here in case the system timezone changed between boot
-        // and now.
-        env["TZ"] = PRootKernel.posixTz()
+        // Timezone: customEnvironment["TZ"] is seeded at PRootKernel.boot();
+        // currentGuestTz() re-syncs /etc/localtime and TZ first in case the
+        // phone changed zone between boot and now.
+        env["TZ"] = PRootKernel.currentGuestTz()
         if (debugOffload) env["MINIS_NOFF_DEBUG"] = "1"
         // T340: forward the chat session id to native_offload handlers via
         // proot env. NativeOffloadServer reads this off `request.env` and

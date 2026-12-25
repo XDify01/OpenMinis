@@ -1194,7 +1194,7 @@ class MinisApp : Application(), ImageLoaderFactory {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
         )
 
-        // Propagate system timezone and HTTP-proxy changes into the sandbox.
+        // Propagate system timezone, user CA and HTTP-proxy changes into the sandbox.
         // iOS recomputes TZ for every command (ISHShellExecutor.m:335-353);
         // here we update PRootKernel.customEnvironment and push `export …`
         // into every live shell so interactive sessions pick up the change
@@ -1226,6 +1226,28 @@ class MinisApp : Application(), ImageLoaderFactory {
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(android.net.Proxy.PROXY_CHANGE_ACTION)
             },
+        )
+
+        // A user CA certificate was installed or removed: the guest trust
+        // store follows (GuestCaCertificates). A receiver of its own,
+        // registered with an explicit export flag: the broadcast comes from
+        // the KeyChain app, and a spoofed one only triggers an idempotent
+        // re-sync of the phone's real store.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context, intent: Intent) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        try {
+                            ExecutionCoordinator.broadcastTrustStoreChange()
+                        } catch (t: Throwable) {
+                            Log.w("MinisApp", "broadcastTrustStoreChange failed: ${t.message}")
+                        }
+                    }
+                }
+            },
+            IntentFilter(android.security.KeyChain.ACTION_TRUST_STORE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
 
         // Debug server: only start in debug builds (NEVER in release)

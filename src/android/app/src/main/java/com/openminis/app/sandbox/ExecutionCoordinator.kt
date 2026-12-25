@@ -999,7 +999,9 @@ object ExecutionCoordinator {
     /**
      * Propagate a system-timezone change to every live shell.
      *
-     * - Updates [PRootKernel.customEnvironment]["TZ"] so future shells inherit
+     * - Points the guest's /etc/localtime (and /etc/timezone) at the new zone
+     *   and updates [PRootKernel.customEnvironment]["TZ"] (the zone name, or a
+     *   POSIX offset when the guest has no zone file) so future shells inherit
      *   the new value at spawn time.
      * - Exports the new TZ into every already-running [PersistentShell] via
      *   `export TZ=...` on stdin.
@@ -1015,6 +1017,19 @@ object ExecutionCoordinator {
             if (shell.isAlive) shell.applyEnvironment(tzMap)
         }
         TerminalSession.broadcastTimezone(tz)
+    }
+
+    /**
+     * The phone's user CA certificates changed (KeyChain
+     * ACTION_TRUST_STORE_CHANGED): re-sync the guest trust store. Running
+     * shells see it at once (the files changed under them); the guest-side
+     * `update-ca-trust` runs here, off the main thread, when needed.
+     *
+     * Safe to call before PRoot has booted — boot syncs anyway.
+     */
+    suspend fun broadcastTrustStoreChange() {
+        if (!PRootKernel.isBooted) return
+        PRootKernel.syncUserCaCertificates(appContext)
     }
 
     /**

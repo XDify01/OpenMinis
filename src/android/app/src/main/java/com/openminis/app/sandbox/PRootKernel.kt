@@ -8,12 +8,12 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.util.Log
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.MountedFoldersStore
 import java.io.File
 import java.util.TimeZone
-import kotlin.math.abs
 
 /**
  * PRoot configuration holder and command builder.
@@ -218,13 +218,25 @@ object PRootKernel {
             customEnvironment.putIfAbsent("GIT_CONFIG_VALUE_0", "rename")
         }
 
-        // Inject device timezone so guest userspace sees local time.
-        // Mirrors iOS ISHShellExecutor.m:335-353 — uses POSIX TZ format with a
-        // fixed name ("LCL") to avoid abbreviations like "GMT+8" which contain
-        // +/- and confuse TZ parsers. glibc reads the same POSIX form and needs
-        // no tzdata for it. POSIX sign is reversed from UTC offset
-        // (UTC+8 → "LCL-8"), matching iOS exactly.
-        customEnvironment["TZ"] = posixTz()
+        // Android starts the app with TMPDIR set to its own cache dir, and
+        // every ProcessBuilder inherits it. PRoot reads TMPDIR as a *guest*
+        // path, where that directory does not exist, so mktemp, pacman,
+        // makepkg, pip and compilers failed to create temp files. Pin the
+        // guest's temp dir to /tmp (PRoot's own temp files go to
+        // PROOT_TMP_DIR, set per spawn). A user variable can still override it.
+        customEnvironment["TMPDIR"] = GUEST_TMPDIR
+        File(rootfsManager.rootfsDir, GUEST_TMPDIR.removePrefix("/")).mkdirs()
+        File(rootfsManager.rootfsDir, "var/tmp").mkdirs()
+
+        // Device time zone: /etc/localtime follows the phone's zone and TZ
+        // names it (DST-correct, glibc reads /usr/share/zoneinfo). See
+        // [currentGuestTz] for the fallback when the zone file is missing.
+        updateTimezone()
+
+        // The phone's user-installed CA certificates, into the guest's trust
+        // store (anchors + the extracted bundle, host-side). update-ca-trust
+        // runs in the guest afterwards, in the background, when the set changed.
+        val caSync = syncUserCaCertificatesHostSide()
 
         // Propagate the Android system HTTP proxy into every sandboxed
         // process so curl/wget/pip/npm reuse the user's system or enterprise
@@ -263,6 +275,7 @@ object PRootKernel {
         applyMountedFoldersSnapshot(context)
 
         isBooted = true
+        if (caSync != null && caSync.needsGuestUpdate) launchGuestCaUpdate(context, caSync.hash)
         Log.i(TAG, "PRoot kernel booted " +
             "rootfs=${rootfsManager.rootfsDir.absolutePath} " +
             "nativeLibDir=$nativeLibDir " +
@@ -593,43 +606,175 @@ object PRootKernel {
         return null
     }
 
+    /** Guest temp dir handed to every guest process as TMPDIR. */
+    const val GUEST_TMPDIR = "/tmp"
+
     /**
-     * Build a POSIX TZ string from the current system timezone.
-     *
-     * Matches iOS ISHShellExecutor.m:335-353 byte-for-byte:
-     *   UTC+8:00 → "LCL-8"
-     *   UTC+5:30 → "LCL-5:30"
-     *   UTC-3:00 → "LCL+3"
-     *
-     * POSIX TZ sign is inverted relative to UTC offset, and we use the fixed
-     * name "LCL" to avoid musl's confused parsing of abbreviations like
-     * "GMT+8" (which contain an embedded sign).
+     * A POSIX TZ string for the phone's current UTC offset ("LCL-7" for
+     * UTC+7). Only the fallback for a zone the guest has no zoneinfo file
+     * for: it is fixed, so it is wrong after the next DST change until the
+     * next shell spawn recomputes it. See [GuestTimezone.posixOffset].
      */
-    fun posixTz(): String {
-        val offsetMs = TimeZone.getDefault().getOffset(System.currentTimeMillis())
-        val secs = offsetMs / 1000L
-        val hrs = (secs / 3600).toInt()
-        val mins = ((abs(secs) % 3600) / 60).toInt()
-        // POSIX sign is reversed: UTC+8 → "LCL-8"
-        val posixHrs = -hrs
-        val sign = if (posixHrs >= 0) "+" else "-"
-        return if (mins != 0) {
-            "LCL$sign${abs(posixHrs)}:${"%02d".format(mins)}"
+    fun posixTz(): String =
+        GuestTimezone.posixOffset(TimeZone.getDefault().getOffset(System.currentTimeMillis()))
+
+    /** Guards the time-zone sync below (spawn paths call it from any thread). */
+    private val tzLock = Any()
+
+    /** Zone id the guest's /etc/localtime was last synced to, and the TZ that went with it. */
+    @Volatile
+    private var syncedZoneId: String? = null
+
+    @Volatile
+    private var syncedTz: String? = null
+
+    @Volatile
+    private var lastLoggedTz: String? = null
+
+    /**
+     * The TZ value for a guest process about to start. Every spawn path
+     * (FreshProcessShell, PersistentShell, TerminalSession, ShellExecutor)
+     * calls this, so a zone change the app missed a broadcast for is still
+     * picked up: when the phone's zone id differs from the last one synced,
+     * /etc/localtime and /etc/timezone are rewritten first and
+     * [customEnvironment]["TZ"] follows.
+     *
+     * With the zone's file in the guest, TZ is the zone name
+     * ("Asia/Jakarta"): glibc loads /usr/share/zoneinfo/Asia/Jakarta, DST
+     * included. Without it (tzdata removed, or a zone newer than the
+     * installed tzdata), TZ is the POSIX fixed offset; that result is not
+     * cached, so it is recomputed for every spawn and follows DST changes
+     * that way.
+     */
+    fun currentGuestTz(): String = synchronized(tzLock) {
+        val zoneId = TimeZone.getDefault().id
+        val cached = syncedTz
+        if (cached != null && zoneId == syncedZoneId) return@synchronized cached
+        val rootfs = if (::rootfsManager.isInitialized) rootfsManager.rootfsDir else null
+        val result = if (rootfs != null) {
+            try {
+                GuestTimezone.syncLocaltime(rootfs, zoneId)
+            } catch (t: Throwable) {
+                Log.w(TAG, "[TzSync] could not point /etc/localtime at $zoneId: ${t.message}")
+                null
+            }
         } else {
-            "LCL$sign${abs(posixHrs)}"
+            null
+        }
+        val present = result?.zoneFilePresent == true
+        val tz = GuestTimezone.tzValue(zoneId, present, posixTz())
+        customEnvironment["TZ"] = tz
+        if (present) {
+            syncedZoneId = zoneId
+            syncedTz = tz
+        } else {
+            syncedZoneId = null
+            syncedTz = null
+        }
+        if (result?.changed == true || tz != lastLoggedTz) {
+            lastLoggedTz = tz
+            Log.i(TAG, "[TzSync] zone=$zoneId TZ=$tz zoneinfo=${if (present) "found" else "missing"}")
+        }
+        tz
+    }
+
+    /**
+     * Re-sync the guest time zone now (ACTION_TIMEZONE_CHANGED, boot) and
+     * update customEnvironment. Returns the new TZ value. Callers should also
+     * propagate it to live shells via
+     * [ExecutionCoordinator.broadcastTimezoneChange].
+     */
+    fun updateTimezone(): String = synchronized(tzLock) {
+        syncedTz = null
+        syncedZoneId = null
+        currentGuestTz()
+    }
+
+    // ── User CA certificates (see GuestCaCertificates) ────────────────────
+
+    private val caSyncMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Guards the host-side file work (boot, broadcasts and the background update can overlap). */
+    private val caLock = Any()
+
+    private val caScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+
+    /**
+     * Host-side half of the CA sync: read the phone's user CAs, write the
+     * guest anchors and patch the extracted bundle. Also points
+     * NODE_EXTRA_CA_CERTS at the user-CA file while there is one. Returns
+     * null when the rootfs is not there yet or the sync failed.
+     */
+    private fun syncUserCaCertificatesHostSide(): GuestCaCertificates.SyncOutcome? = synchronized(caLock) {
+        if (!::rootfsManager.isInitialized) return@synchronized null
+        try {
+            val certs = GuestCaCertificates.readPhoneUserCas()
+            val outcome = GuestCaCertificates.syncIntoRootfs(rootfsManager.rootfsDir, certs)
+            if (outcome.count > 0) {
+                customEnvironment["NODE_EXTRA_CA_CERTS"] = GuestCaCertificates.USER_BUNDLE_GUEST_PATH
+            } else {
+                customEnvironment.remove("NODE_EXTRA_CA_CERTS")
+            }
+            if (outcome.anchorsChanged || outcome.bundlesPatched > 0 || outcome.needsGuestUpdate) {
+                Log.i(TAG, "[CA] user CAs=${outcome.count} anchorsChanged=${outcome.anchorsChanged} " +
+                    "bundlesPatched=${outcome.bundlesPatched} guestUpdate=${outcome.needsGuestUpdate}")
+            }
+            outcome
+        } catch (t: Throwable) {
+            Log.w(TAG, "[CA] user CA sync failed: ${t.message}")
+            null
+        }
+    }
+
+    /** Run update-ca-trust in the guest in the background (does not delay boot or the first command). */
+    private fun launchGuestCaUpdate(context: Context, hash: String) {
+        val appContext = context.applicationContext
+        caScope.launch { runGuestCaUpdate(appContext, hash) }
+    }
+
+    /**
+     * Run `update-ca-trust extract` in the guest for the CA set [hash]. On
+     * success (or when the rootfs has no update-ca-trust, so there is nothing
+     * better to do than the appended block) the hash is recorded and the
+     * bundle block re-checked; any other failure is retried at the next boot
+     * or trust-store change.
+     */
+    private suspend fun runGuestCaUpdate(context: Context, hash: String) {
+        caSyncMutex.withLock {
+            if (!isBooted) return@withLock
+            val result = try {
+                ShellExecutor.execute(context, GuestCaCertificates.GUEST_UPDATE_COMMAND, timeout = 180_000L)
+            } catch (t: Throwable) {
+                Log.w(TAG, "[CA] update-ca-trust could not start: ${t.message}")
+                return@withLock
+            }
+            when (result.exitCode) {
+                0 -> Log.i(TAG, "[CA] update-ca-trust done in ${result.durationMs}ms")
+                127 -> Log.w(TAG, "[CA] no update-ca-trust in the guest; keeping the appended bundle block")
+                else -> {
+                    Log.w(TAG, "[CA] update-ca-trust exited ${result.exitCode}: ${result.output.takeLast(500)}")
+                    return@withLock
+                }
+            }
+            // update-ca-trust rewrote the bundle from the anchors: the block is
+            // now redundant (dropped) unless an anchor was not picked up (kept).
+            val after = syncUserCaCertificatesHostSide() ?: return@withLock
+            if (after.hash == hash) GuestCaCertificates.markApplied(rootfsManager.rootfsDir, hash)
         }
     }
 
     /**
-     * Recompute TZ and update customEnvironment. Returns the new TZ string.
-     * Callers should also propagate the new value to live shells via
-     * [ExecutionCoordinator.broadcastTimezoneChange].
+     * Re-read the phone's user CAs (KeyChain.ACTION_TRUST_STORE_CHANGED) and
+     * bring the guest trust store in line. A no-op before boot: boot syncs.
+     * New shells see the change at once; NODE_EXTRA_CA_CERTS reaches shells
+     * started after this.
      */
-    fun updateTimezone(): String {
-        val tz = posixTz()
-        customEnvironment["TZ"] = tz
-        Log.i(TAG, "Updated TZ=$tz")
-        return tz
+    suspend fun syncUserCaCertificates(context: Context) {
+        if (!isBooted) return
+        val outcome = syncUserCaCertificatesHostSide() ?: return
+        if (outcome.needsGuestUpdate) runGuestCaUpdate(context.applicationContext, outcome.hash)
     }
 
     /**
