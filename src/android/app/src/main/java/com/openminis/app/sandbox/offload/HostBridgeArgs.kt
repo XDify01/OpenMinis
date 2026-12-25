@@ -51,7 +51,8 @@ internal object HostBridgeArgs {
     const val MAX_LABEL = 30
 
     /**
-     * `register <event> <command...>` / `unregister <event> [command...]`:
+     * `register <event> <command...>` and `unregister <event> (command...)`,
+     * where unregister's command is optional:
      * the command is the raw part after `--`, else the positionals after the
      * event, else `--command`. Null when none was given.
      */
