@@ -388,10 +388,10 @@ class TerminalSession internal constructor(
         envMap["TERM"] = "xterm-256color"
         envMap["LANG"] = "C.UTF-8"
         envMap["LC_ALL"] = "C.UTF-8"
-        // Timezone: PRootKernel.boot() already seeded customEnvironment["TZ"],
-        // but set a fresh value here too in case the kernel was booted earlier
-        // and the system timezone changed since.
-        envMap["TZ"] = PRootKernel.posixTz()
+        // Timezone: PRootKernel.boot() already seeded customEnvironment["TZ"];
+        // currentGuestTz() re-syncs /etc/localtime and TZ first in case the
+        // kernel was booted earlier and the phone changed zone since.
+        envMap["TZ"] = PRootKernel.currentGuestTz()
         // [T-net-android-phase3] Settings > Network "Shell" route (empty
         // = direct, unchanged); the user's own variables below win.
         envMap.putAll(com.openminis.app.network.NetworkShellEnvironment.proxyVariables())

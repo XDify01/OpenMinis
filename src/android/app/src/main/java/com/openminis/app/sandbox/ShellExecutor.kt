@@ -124,6 +124,9 @@ object ShellExecutor {
             env["PROOT_LOADER_32"] = PRootKernel.prootLoader32Path
         }
 
+        // Re-syncs /etc/localtime and customEnvironment["TZ"] first if the
+        // phone changed zone since the last spawn.
+        PRootKernel.currentGuestTz()
         // Apply custom environment from PRootKernel
         for ((key, value) in PRootKernel.customEnvironment) {
             env[key] = value
