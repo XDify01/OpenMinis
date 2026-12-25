@@ -939,6 +939,16 @@ class MinisApp : Application(), ImageLoaderFactory {
         // up the binder lifecycle listeners + StateFlow.
         NativeOffloadServer.register("android-shizuku-cli", ShizukuOffloadHandler(this))
         com.openminis.app.offload.ShizukuManager.init(this)
+        // Host bridge CLIs (ported from OpenMinis-Linux): toast, notifications
+        // with action buttons, Android event hooks, Doze state, the sandbox
+        // firewall proxy and the readable /proc. None of them needs root or
+        // Shizuku.
+        NativeOffloadServer.register("minis-toast", com.openminis.app.sandbox.offload.ToastOffloadHandler(this))
+        NativeOffloadServer.register("minis-notify", com.openminis.app.sandbox.offload.MinisNotifyOffloadHandler(this))
+        NativeOffloadServer.register("minis-on-event", com.openminis.app.sandbox.offload.HostEventOffloadHandler())
+        NativeOffloadServer.register("minis-doze", com.openminis.app.sandbox.offload.DozeOffloadHandler(this))
+        NativeOffloadServer.register("minis-firewall", com.openminis.app.sandbox.offload.FirewallOffloadHandler(this))
+        NativeOffloadServer.register("minis-ps", com.openminis.app.sandbox.offload.ProcfsOffloadHandler())
         com.openminis.app.accessibility.AccessibilityStateMonitor.start(this)
         com.openminis.app.accessibility.AccessibilityKeepOnline.start(this)
 
@@ -963,6 +973,14 @@ class MinisApp : Application(), ImageLoaderFactory {
             NativeOffloadServer.start(RootfsManager.getInstance(this).rootfsDir)
         } catch (t: Throwable) {
             Log.e("MinisApp", "native offload server failed to start; continuing without it", t)
+        }
+        // Host bridge: event hooks, the stored minis-firewall policy and the
+        // /run status files, from app start rather than first shell, so a
+        // registered hook fires even before the sandbox is used.
+        try {
+            com.openminis.app.sandbox.hostbridge.HostStatusPublisher.start(this, RootfsManager.getInstance(this).rootfsDir)
+        } catch (t: Throwable) {
+            Log.e("MinisApp", "host bridge failed to start; continuing without it", t)
         }
 
         // Initialize session activity tracker for foreground service management
