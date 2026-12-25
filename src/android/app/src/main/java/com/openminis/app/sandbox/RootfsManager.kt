@@ -258,8 +258,11 @@ class RootfsManager private constructor(private val context: Context) {
             }
         }
 
+        // The host bridge writes /run status files into the tree; not while it goes.
+        com.openminis.app.sandbox.hostbridge.HostStatusPublisher.stop()
         deleteTreeNoFollow(rootfsDir)
         installIfNeeded()
+        com.openminis.app.sandbox.hostbridge.HostStatusPublisher.start(context, rootfsDir)
 
         // Restore user data
         if (backupDir != null && backupDir.exists()) {

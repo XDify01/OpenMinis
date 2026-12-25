@@ -69,6 +69,20 @@ class OffloadKnownOptionsTest {
         assertTrue(result!!.output.contains("android-device takes no options"))
     }
 
+    @Test fun minisNotifyActionOptionsAreKnown() {
+        // Read through HostBridgeArgs.actionKeys, which the source scan above cannot see.
+        for (n in 1..HostBridgeArgs.MAX_ACTIONS) {
+            val (label, command) = HostBridgeArgs.actionKeys(n)
+            assertNull(OffloadKnownOptions.rejection("minis-notify", listOf("--$label", "L", "--$command", "x")))
+        }
+        assertNotNull(OffloadKnownOptions.rejection("minis-notify", listOf("--action-label-4", "L")))
+    }
+
+    @Test fun minisOnEventLeavesTheHookCommandLineAlone() {
+        assertNull(OffloadKnownOptions.rejection("minis-on-event", listOf("register", "screen_on", "--", "x.sh", "--verbose")))
+        assertNotNull(OffloadKnownOptions.rejection("minis-on-event", listOf("register", "screen_on", "x.sh", "--verbose")))
+    }
+
     @Test fun negativeNumberIsAValueForTheParser() {
         val args = OffloadArgs(listOf("--lat", "-33.8", "--lng", "151.2", "--full", "--x"))
         assertEquals(-33.8, args.getDouble("lat")!!, 0.0)
@@ -85,6 +99,8 @@ class OffloadKnownOptionsTest {
             "android-weather" to "Weather", "android-a11y-cli" to "Accessibility", "minis-model-use" to "ModelUse",
             "minis-browser-use" to "BrowserUse", "minis-config" to "Config", "minis-sessions-cli" to "Sessions",
             "minis-scheduled" to "ScheduledTask", "trash" to "Trash",
+            "minis-toast" to "Toast", "minis-notify" to "MinisNotify", "minis-on-event" to "HostEvent",
+            "minis-doze" to "Doze", "minis-firewall" to "Firewall", "minis-ps" to "Procfs",
         )
         assertEquals(handlers.keys, OffloadKnownOptions.TABLE.keys)
         val read = Regex("""\bargs\.(?:get|getInt|getLong|getDouble|getBool|hasFlag)\(((?:\s*"[\w-]+"\s*,?)+)\s*\)""")

@@ -541,6 +541,12 @@
             android:name=".offload.ScheduledNotificationReceiver"
             android:exported="false" />
 
+        <!-- minis-notify action buttons: the intent carries a token only, the
+             guest command it runs stays in the app (SandboxNotifyActions). -->
+        <receiver
+            android:name=".notification.SandboxNotifyActionReceiver"
+            android:exported="false" />
+
         <!-- [T-android-scheduled-tasks-design] AlarmManager target for
              user-defined scheduled tasks (Settings → home top-right
              schedule icon). The receiver dispatches to ScheduledAgentRunner

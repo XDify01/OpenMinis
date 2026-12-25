@@ -66,6 +66,7 @@ Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apac
 [OpenMinis-Linux](https://github.com/tall-1997/OpenMinis-Linux) (**GPL-3.0**), commit `cd31dace`; adapted files carry a header saying so.
 
 - Guest environment fixes for the Arch Linux ARM sandbox: TMPDIR=/tmp, /etc/localtime synced to the phone's zone, the phone's user CA certificates in the guest trust store (`sandbox/GuestTimezone.kt`, `sandbox/GuestCaCertificates.kt`, `sandbox/PRootKernel.kt`).
+- Host bridge CLIs without host su or Shizuku: `minis-toast`, `minis-notify`, `minis-on-event`, `minis-doze`, `minis-firewall`, `minis-ps` and the `/run` host status files (`sandbox/hostbridge/`, the matching `sandbox/offload/*OffloadHandler.kt`, `notification/SandboxNotifyAction*.kt`).
 
 ## Removed / historical
 

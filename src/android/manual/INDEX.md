@@ -12,7 +12,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - $name: config/envvars.md
 - --compact: cli/_gotchas.md
 - --display: cli/_gotchas.md
-- --help: cli/_gotchas.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
+- --help: cli/_gotchas.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md, cli/trash.md
 - --hold-ms: cli/_gotchas.md
 - --to-shared: cli/trash.md
 - -h: cli/_gotchas.md
@@ -45,6 +45,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - android-clipboard: cli/android-clipboard.md
 - android-contacts: cli/android-contacts.md
 - android-device: cli/android-device.md
+- android-events.jsonl: cli/minis-on-event.md
 - android-location: cli/android-location.md
 - android-notification: cli/android-notification.md
 - android-open: cli/android-open.md
@@ -65,6 +66,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - auth key: config/network-tailscale.md
 - authorization_denied: cli/trash.md
 - available_skills: concepts/skills.md
+- background killed: cli/minis-doze.md
 - background server: faq/ish-limits.md
 - backup: faq/backup-restore.md
 - backup & restore: faq/backup-restore.md
@@ -73,6 +75,9 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - bash: faq/ish-limits.md
 - bashism: faq/ish-limits.md
 - batch: cli/trash.md
+- battery low: cli/minis-on-event.md
+- battery optimization: cli/minis-doze.md
+- block network: cli/minis-firewall.md
 - browser: concepts/directories.md
 - browser-use: cli/minis-browser-use.md
 - built-in: faq/model-list.md
@@ -81,9 +86,10 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - capabilities: platforms.md
 - change a setting: cli/minis-config.md
 - change cancelled: errors/config-errors.md
+- charging: cli/minis-on-event.md
 - chat/completions: config/image-voice-video.md
 - clash: config/network-tailscale.md
-- cli: README.md, cli/_gotchas.md, cli/_map.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
+- cli: README.md, cli/_gotchas.md, cli/_map.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md, cli/trash.md
 - clipboard: cli/android-clipboard.md
 - collection: config/topics/_collections.md
 - command: README.md, cli/_gotchas.md, cli/_map.md
@@ -115,6 +121,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - display_not_found: cli/_gotchas.md
 - dns: config/network-tailscale.md
 - docs: concepts/directories.md
+- doze: cli/minis-doze.md
 - drag and drop: cli/_gotchas.md
 - empty trash: cli/trash.md
 - encrypt backup: faq/backup-restore.md
@@ -126,6 +133,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - error: errors/tool-errors.md
 - error.reason: cli/_gotchas.md
 - error:: errors/tool-errors.md
+- event hook: cli/minis-on-event.md
 - exec quoting: cli/_gotchas.md
 - exit code: cli/_gotchas.md, errors/config-errors.md
 - exit node: config/network-tailscale.md
@@ -144,6 +152,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - fileguard: concepts/file-protection.md
 - files.protect: concepts/file-protection.md
 - files.trash: concepts/file-protection.md
+- firewall: cli/minis-firewall.md
 - flux: config/image-voice-video.md
 - ftp: faq/backup-restore.md
 - generation_config: config/image-voice-video.md
@@ -155,6 +164,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - grep 慢: faq/ish-limits.md
 - groups: config/providers.md, config/topics/_collections.md
 - hidden: faq/model-list.md
+- hidepid: cli/minis-ps.md
+- hook: cli/minis-on-event.md
 - how to search: README.md
 - http_proxy: config/network-tailscale.md
 - image endpoint: config/image-voice-video.md
@@ -185,7 +196,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - memory: concepts/directories.md
 - merge: faq/backup-restore.md
 - migrate: faq/backup-restore.md
-- minis: cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md
+- minis: cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md
 - minis cli: cli/_map.md
 - minis cli commands: README.md, cli/_gotchas.md, cli/_map.md
 - minis skills: concepts/skills.md
@@ -197,11 +208,20 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - minis-config network: config/network-tailscale.md
 - minis-config providers: config/providers.md
 - minis-debug: cli/minis-debug.md
+- minis-doze: cli/minis-doze.md
+- minis-firewall: cli/minis-firewall.md
+- minis-host-status.json: cli/minis-ps.md
 - minis-mcp-cli: cli/minis-mcp-cli.md
 - minis-model-use: cli/minis-model-use.md, config/image-voice-video.md
+- minis-netlog.jsonl: cli/minis-firewall.md
+- minis-notify: cli/minis-notify.md
+- minis-on-event: cli/minis-on-event.md
 - minis-open: cli/_gotchas.md, cli/minis-open.md
+- minis-proc.json: cli/minis-ps.md
+- minis-ps: cli/minis-ps.md
 - minis-scheduled: cli/minis-scheduled.md
 - minis-sessions-cli: cli/minis-sessions-cli.md
+- minis-toast: cli/minis-toast.md
 - minis://: concepts/minis-url-scheme.md, deeplinks/routes.md, deeplinks/writing-rules.md
 - minis://settings/skills: concepts/skills.md
 - minis_url: concepts/minis-url-scheme.md
@@ -223,13 +243,18 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - moved to the trash: cli/trash.md, concepts/file-protection.md
 - mv 覆盖: concepts/file-protection.md
 - nas: faq/backup-restore.md
+- netlog: cli/minis-firewall.md
 - network: config/network-tailscale.md
+- network lost: cli/minis-on-event.md
 - new_chat: deeplinks/routes.md, deeplinks/writing-rules.md
 - not available: platforms.md
 - not found: config/envvars.md
 - not set: errors/config-errors.md
 - not_available: cli/_gotchas.md
 - notification: cli/android-notification.md
+- notification action: cli/minis-notify.md
+- notification button: cli/minis-notify.md
+- notify: cli/minis-notify.md
 - numpy: faq/ish-limits.md
 - oauth: config/providers.md
 - obsidian: concepts/mounts.md
@@ -237,6 +262,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - offload placeholder: errors/tool-errors.md
 - offloads: concepts/directories.md, concepts/minis-url-scheme.md
 - old_string must not be empty: errors/tool-errors.md
+- on-event: cli/minis-on-event.md
 - open: cli/android-open.md, cli/minis-open.md
 - open_terminal: deeplinks/routes.md, deeplinks/writing-rules.md
 - openminis/minisskills: concepts/skills.md
@@ -259,12 +285,14 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - prefix: cli/_map.md
 - preview: concepts/minis-url-scheme.md
 - privacy mode: config/envvars.md
+- process list: cli/minis-ps.md
 - proot: faq/ish-limits.md, platforms.md
 - protected folders: concepts/file-protection.md
 - provider: config/providers.md
 - providers: config/topics/_collections.md
 - proxies: config/network-tailscale.md, config/topics/_collections.md
-- proxy: config/network-tailscale.md
+- proxy: cli/minis-firewall.md, config/network-tailscale.md
+- ps: cli/minis-ps.md
 - pull request: concepts/skills.md
 - purge: cli/trash.md
 - quiet: cli/_gotchas.md
@@ -297,6 +325,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - s3: faq/backup-restore.md
 - schedule: cli/minis-scheduled.md
 - scheduled: cli/minis-scheduled.md
+- screen off: cli/minis-on-event.md
 - second display: cli/_gotchas.md
 - secret: config/envvars.md
 - seedream: config/image-voice-video.md
@@ -325,6 +354,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - temp files: faq/shared-vs-workspace.md
 - testflight: faq/model-list.md
 - this device: platforms.md
+- toast: cli/minis-toast.md
+- toast message: cli/minis-toast.md
 - topic-help: config/topics/_collections.md
 - trash: cli/trash.md, concepts/file-protection.md
 - trigger: concepts/skills.md
@@ -339,7 +370,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - unknown modality: errors/config-errors.md
 - unknown option: cli/_gotchas.md, errors/config-errors.md
 - url scheme: deeplinks/routes.md
-- usage: cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
+- usage: cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md, cli/trash.md
 - user rejected: errors/config-errors.md
 - user_message: errors/config-errors.md
 - video_output: config/image-voice-video.md
@@ -363,11 +394,14 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 中转站: config/providers.md
 - 临时文件: faq/shared-vs-workspace.md
 - 书签失效: concepts/mounts.md
-- 代理: config/network-tailscale.md
+- 事件: cli/minis-on-event.md
+- 代理: cli/minis-firewall.md, config/network-tailscale.md
 - 会话删除: concepts/directories.md
+- 低电量: cli/minis-on-event.md
 - 保存位置: faq/shared-vs-workspace.md
 - 修改设置: cli/minis-config.md
 - 停止备份: faq/backup-restore.md
+- 充电: cli/minis-on-event.md
 - 入口: README.md
 - 共存: config/network-tailscale.md
 - 内置模型: faq/model-list.md
@@ -395,7 +429,8 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 合并: faq/backup-restore.md
 - 同步: concepts/skills.md
 - 后台服务: faq/ish-limits.md
-- 命令: README.md, cli/_gotchas.md, cli/_map.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
+- 后台被杀: cli/minis-doze.md
+- 命令: README.md, cli/_gotchas.md, cli/_map.md, cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md, cli/trash.md
 - 命令列表: cli/_map.md
 - 哪些功能: platforms.md
 - 哪些命令: cli/_map.md
@@ -420,8 +455,10 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 密钥: config/envvars.md, config/providers.md, faq/backup-restore.md
 - 导入: concepts/skills.md, faq/backup-restore.md
 - 导出: faq/backup-restore.md
+- 屏幕关闭: cli/minis-on-event.md
 - 平台: platforms.md
 - 引号: config/envvars.md
+- 弹出提示: cli/minis-toast.md
 - 当前可用 0: config/image-voice-video.md
 - 恢复: faq/backup-restore.md
 - 恢复删除的文件: cli/trash.md
@@ -444,6 +481,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 挂载: concepts/mounts.md
 - 挂载掉了: faq/backup-restore.md
 - 换机: faq/backup-restore.md
+- 提示: cli/minis-toast.md
 - 提醒: cli/minis-scheduled.md
 - 支持吗: platforms.md
 - 改设置: cli/minis-config.md
@@ -453,6 +491,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 文件回收站: cli/trash.md, concepts/file-protection.md
 - 文件太大: faq/backup-restore.md
 - 斜杠: concepts/skills.md
+- 断网: cli/minis-firewall.md, cli/minis-on-event.md
 - 新手机: faq/backup-restore.md
 - 新模型: faq/model-list.md
 - 新模型看不到: faq/model-list.md
@@ -480,11 +519,13 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 环境变量: config/envvars.md
 - 生图: config/image-voice-video.md
 - 生图模型: config/image-voice-video.md
-- 用法: cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-open.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/trash.md
+- 用法: cli/android-a11y-cli.md, cli/android-alarm.md, cli/android-calendar.md, cli/android-clipboard.md, cli/android-contacts.md, cli/android-device.md, cli/android-location.md, cli/android-notification.md, cli/android-open.md, cli/android-photos.md, cli/android-player.md, cli/android-shizuku-cli.md, cli/android-speak.md, cli/android-speech.md, cli/android-weather.md, cli/minis-browser-use.md, cli/minis-config.md, cli/minis-debug.md, cli/minis-doze.md, cli/minis-firewall.md, cli/minis-mcp-cli.md, cli/minis-model-use.md, cli/minis-notify.md, cli/minis-on-event.md, cli/minis-open.md, cli/minis-ps.md, cli/minis-scheduled.md, cli/minis-sessions-cli.md, cli/minis-toast.md, cli/trash.md
+- 电池优化: cli/minis-doze.md
 - 画图: config/image-voice-video.md
 - 登录链接: config/network-tailscale.md
 - 百分号编码: concepts/minis-url-scheme.md
 - 目录: README.md, concepts/directories.md
+- 省电: cli/minis-doze.md
 - 确认超时: errors/config-errors.md
 - 禁用变量: config/envvars.md
 - 第三方 skill: concepts/skills.md
@@ -492,6 +533,7 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 网盘: faq/backup-restore.md
 - 网络: config/network-tailscale.md
 - 网络共享: concepts/file-protection.md
+- 网络日志: cli/minis-firewall.md
 - 网络路由: config/network-tailscale.md
 - 能力: platforms.md
 - 自动删除: faq/model-list.md
@@ -520,12 +562,18 @@ note: rg -i '<word>' /var/minis/docs/INDEX.md, then open the listed file
 - 运行时可调用的模型: config/image-voice-video.md
 - 还原: cli/trash.md, faq/backup-restore.md
 - 这台设备: platforms.md
+- 进程: cli/minis-ps.md
+- 进程列表: cli/minis-ps.md
 - 退出码: cli/_gotchas.md, errors/config-errors.md
+- 通知按钮: cli/minis-notify.md
+- 通知操作: cli/minis-notify.md
 - 重新授权: faq/backup-restore.md
 - 重新选择文件夹: concepts/mounts.md
 - 重置 rootfs: concepts/directories.md, faq/ish-limits.md
+- 钩子: cli/minis-on-event.md
 - 链接写法: deeplinks/writing-rules.md
 - 长按拖动: cli/_gotchas.md
+- 防火墙: cli/minis-firewall.md
 - 隐私模式: config/envvars.md
 - 隐藏模型: faq/model-list.md
 - 集合: config/topics/_collections.md

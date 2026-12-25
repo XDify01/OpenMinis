@@ -319,6 +319,14 @@ CMD_KEYWORDS = {
     "minis-config": ["设置", "改设置", "修改设置", "settings", "change a setting", "默认路由", "default route"],
     "minis-scheduled": ["定时", "定时任务", "提醒", "每天", "每天早上", "reminder", "schedule", "cron",
                         "App 被杀", "app killed"],
+    "minis-toast": ["提示", "弹出提示", "toast message"],
+    "minis-notify": ["通知按钮", "通知操作", "notification action", "notification button"],
+    "minis-on-event": ["事件", "钩子", "hook", "event hook", "屏幕关闭", "screen off", "充电", "charging",
+                       "低电量", "battery low", "断网", "network lost", "android-events.jsonl"],
+    "minis-doze": ["省电", "电池优化", "battery optimization", "doze", "后台被杀", "background killed"],
+    "minis-firewall": ["防火墙", "firewall", "代理", "proxy", "断网", "block network", "netlog", "网络日志",
+                       "minis-netlog.jsonl"],
+    "minis-ps": ["进程", "进程列表", "process list", "hidepid", "minis-proc.json", "minis-host-status.json"],
 }
 # The same, for words that only mean something on the Apple platforms.
 CMD_KEYWORDS_APPLE = {
@@ -817,6 +825,13 @@ def all_commands():
     cmds.update(android_commands())
     cmds.update(windows_commands())
     own = {"android": android_commands("minis-"), "windows": windows_commands("minis-")}
+    # Android-only minis-* commands (no iOS counterpart, e.g. the host bridge
+    # CLIs minis-toast / minis-notify / minis-on-event): their own help, when
+    # MinisApp registers them.
+    app_src = ANDROID_APP.read_text(encoding="utf-8") if ANDROID_APP.exists() else ""
+    for name, c in own["android"].items():
+        if name not in cmds and re.search(r'register\(\s*"' + re.escape(name) + '"', app_src):
+            cmds[name] = Cmd(name, c.help, c.source, ["android"])
     return cmds, own
 
 
