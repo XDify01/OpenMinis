@@ -61,6 +61,14 @@ Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apac
 | [models.dev](https://github.com/sst/models.dev) catalogue snapshot | iOS bundle / Android `assets/models-dev-api.json` (offline copy of `https://models.dev/api.json`, refreshed at run time) | **MIT** |
 | [tiktoken](https://github.com/openai/tiktoken) `cl100k_base` BPE ranks | iOS `src/ios/Shared/cl100k_base.tiktoken`; the tokenizer in `BPETokenizer.swift` is ported from tiktoken | **MIT** |
 
+## Code adapted from OpenMinis-Linux
+
+Portions of the Android app are adapted from [OpenMinis-Linux](https://github.com/tall-1997/OpenMinis-Linux) (**GPL-3.0**, the same license as this project). Each adapted file carries a header comment saying so.
+
+| Feature | Files |
+|---|---|
+| Host bridge CLIs (`minis-toast`, `minis-notify`, `minis-on-event`, `minis-doze`, `minis-firewall`, `minis-ps`) and the `/run` host status files, without host su or Shizuku | `src/android/app/src/main/java/com/openminis/app/sandbox/hostbridge/`, the matching `sandbox/offload/*OffloadHandler.kt`, `notification/SandboxNotifyAction*.kt` |
+
 ## Removed / historical
 
 - **swift-markdown-ui** (MIT) — formerly vendored under `deps/swift-markdown-ui`; no longer referenced by the Xcode project or imported by any source file, and is not part of the open-source tree.
