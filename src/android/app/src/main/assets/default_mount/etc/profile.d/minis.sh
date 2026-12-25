@@ -34,6 +34,13 @@ fi
 # boot.
 export BROWSER=/usr/local/bin/minis-open
 
+# Temp dir: PRootKernel sets TMPDIR=/tmp in every process envp (Android's own
+# TMPDIR is the app cache dir, a host path the guest cannot see). Repeated
+# here for a login shell started with a cleared or foreign environment.
+if [ -z "${TMPDIR:-}" ] || [ ! -d "$TMPDIR" ] || [ ! -w "$TMPDIR" ]; then
+    export TMPDIR=/tmp
+fi
+
 # PRoot's link2symlink extension creates .l2s.* sentinel files alongside
 # every hardlinked file. uv's default `hardlink` mode tries to re-link these
 # sentinels when populating site-packages, which PRoot rejects with EPERM.

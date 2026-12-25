@@ -19,7 +19,7 @@ from contextlib import redirect_stdout
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import build_archlinuxarm_rootfs as b  # noqa: E402
 
-REQ = [r for r in b.REQUIRED if r not in ("usr/bin/sh", "etc/pacman.conf")]
+REQ = [r for r in b.REQUIRED if r not in ("usr/bin/sh", "etc/pacman.conf", "usr/share/zoneinfo/UTC")]
 
 
 def make_source(path):
@@ -80,6 +80,10 @@ def make_source(path):
     pkg("mkinitcpio-39-1", "mkinitcpio", ["bash"], ["usr/", "usr/bin/"])
     pkg("openssh-9-1", "openssh", ["glibc"], ["etc/", "etc/ssh/", "etc/ssh/sshd_config"])
     pkg("sshfs-3-1", "sshfs", ["openssh>=8"], ["usr/", "usr/bin/"])
+    pkg("tzdata-2025a-1", "tzdata", [], ["usr/", "usr/share/", "usr/share/zoneinfo/", "usr/share/zoneinfo/UTC"])
+    pkg("ca-certificates-utils-20240618-1", "ca-certificates-utils", ["p11-kit"],
+        ["usr/", "usr/bin/", "usr/bin/update-ca-trust"])
+    pkg("p11-kit-0.25-1", "p11-kit", [], ["usr/", "usr/bin/", "usr/bin/trust"])
     t.close()
 
 
@@ -139,6 +143,19 @@ class BuildRootfsTest(unittest.TestCase):
         for m in self.members.values():
             self.assertEqual((0, 0), (m.uid, m.gid))
             self.assertEqual({}, m.pax_headers)
+
+    def test_tzdata_and_trust_store_packages_are_never_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "s.tar.gz")
+            out = os.path.join(d, "o.tar.gz")
+            make_source(src)
+            with redirect_stdout(io.StringIO()):
+                removed, written = b.build(src, out, extra_remove=["tzdata", "ca-certificates*", "p11-kit", "sshfs"])
+            self.assertIn("sshfs", removed)
+            for name in ["tzdata", "ca-certificates-utils", "p11-kit"]:
+                self.assertNotIn(name, removed)
+            for path in ["usr/share/zoneinfo/UTC", "usr/bin/update-ca-trust", "usr/bin/trust"]:
+                self.assertIn(path, written)
 
     def test_missing_required_path_fails(self):
         with tempfile.TemporaryDirectory() as d:
