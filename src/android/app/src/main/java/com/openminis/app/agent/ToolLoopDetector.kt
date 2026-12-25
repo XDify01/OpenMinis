@@ -423,11 +423,21 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
         return message.replace(INDEX_RE, "[]").replace(DIGITS_RE, "#")
     }
 
+    private val POLL_ACTIONS = setOf("output", "wait", "list", "read", "snapshot")
+
     private fun isPollTool(toolName: String, params: Map<String, Any?>): Boolean {
         if (toolName == "command_status") return true
         if (toolName == "process") {
             val action = (params["action"] as? String)?.lowercase()
             if (action == "poll" || action == "log") return true
+        }
+        // [T-agent-bg-jobs] Checking on a background job or reading an agent
+        // terminal IS polling: the same arguments are expected to repeat while
+        // the result changes, so judge them on frozen results, not on
+        // repetition alone.
+        if (toolName == "background_job" || toolName == "agent_terminal") {
+            val action = (params["action"] as? String)?.lowercase()
+            if (action in POLL_ACTIONS) return true
         }
         return false
     }

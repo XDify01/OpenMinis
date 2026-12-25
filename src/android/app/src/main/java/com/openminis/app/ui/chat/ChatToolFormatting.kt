@@ -64,6 +64,8 @@ internal fun toolAccentColor(toolName: String): Color = when (toolName) {
     "web_search" -> Color(0xFF32ADE6)    // iOS: .cyan for search
     // [T-sub-agents-v1] Current name + the pre-rename one still in shipped transcripts.
     "subagent_task", "delegate_task", "agent_status" -> HelperAccentStatic  // iOS: HelperAccent.color (electric violet)
+    // [T-agent-bg-jobs] Shell's family: a darker green for the detached kinds.
+    "background_job", "agent_terminal" -> Color(0xFF248A3D)
     else -> Color(0xFF8E8E93)
 }
 
@@ -78,6 +80,7 @@ internal fun toolIconFor(toolName: String) = when (toolName) {
     "memory_write", "memory_get" -> Icons.Default.Psychology // iOS: brain.head.profile
     "web_search" -> Icons.Default.Search               // iOS: magnifyingglass
     "subagent_task", "delegate_task", "agent_status" -> Icons.Default.Groups  // iOS: person.2.wave.2
+    "background_job", "agent_terminal" -> Icons.Default.Terminal
     else -> Icons.Default.Build
 }
 
@@ -98,6 +101,7 @@ internal fun toolIconResFor(toolName: String?): Int = when (toolName) {
     "memory_write", "memory_get" -> R.drawable.ic_tool_psychology
     "web_search" -> R.drawable.ic_tool_search
     "subagent_task", "delegate_task", "agent_status" -> R.drawable.ic_tool_groups
+    "background_job", "agent_terminal" -> R.drawable.ic_tool_terminal
     else -> R.drawable.ic_tool_build
 }
 
@@ -114,6 +118,7 @@ internal fun toolAccentColorInt(toolName: String?): Int = when (toolName) {
     "memory_write", "memory_get" -> 0xFFFF2D55.toInt()
     "web_search" -> 0xFF32ADE6.toInt()
     "subagent_task", "delegate_task", "agent_status" -> 0xFFAF52DE.toInt()
+    "background_job", "agent_terminal" -> 0xFF248A3D.toInt()
     else -> 0xFF8E8E93.toInt()
 }
 
@@ -137,6 +142,8 @@ internal fun friendlyToolTitleFor(toolName: String?): String = when (toolName) {
     "memory_write" -> "Write Memory"
     "memory_get" -> "Read Memory"
     "web_search" -> "Search Web"
+    "background_job" -> "Background Job"
+    "agent_terminal" -> "Terminal"
     else -> toolName
         .split('_')
         .filter { it.isNotEmpty() }
@@ -155,6 +162,8 @@ internal fun toolDisplayName(toolName: String): String = when (toolName) {
     "memory_get" -> "memory"
     "web_search" -> "search"
     "subagent_task", "delegate_task", "agent_status" -> "agent"
+    "background_job" -> "background job"
+    "agent_terminal" -> "terminal"
     else -> toolName
 }
 
@@ -172,6 +181,8 @@ internal fun toolTitleLabel(toolName: String): String = when (toolName) {
     "memory_write", "memory_get" -> "Minis is using Memory"
     "web_search" -> "Minis is using Search"
     "subagent_task", "delegate_task", "agent_status" -> "Minis is using an Agent"
+    "background_job" -> "Minis is running a Background Job"
+    "agent_terminal" -> "Minis is using a Terminal"
     else -> "Minis is using ${toolDisplayName(toolName)}"
 }
 

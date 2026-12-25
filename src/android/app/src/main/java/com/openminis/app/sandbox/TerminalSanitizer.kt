@@ -92,6 +92,49 @@ object TerminalSanitizer {
     }
 
     /**
+     * [T-agent-bg-jobs] Clean one piece of a live stream (a background job's
+     * line, an agent terminal's new output) for the model: `\r\n` becomes
+     * `\n`, carriage-return overwrites are folded, escape sequences and other
+     * control bytes go. Unlike [sanitizeCaptured] nothing is trimmed and blank
+     * lines are kept, because the piece is one slice of a longer stream: a
+     * prompt's trailing space or a line's indentation is part of what the
+     * program printed, and the next slice continues from it.
+     */
+    fun sanitizeStream(raw: String): String {
+        if (raw.isEmpty()) return raw
+        val unixLines = raw.replace("\r\n", "\n")
+        val folded = foldCarriageReturns(unixLines)
+        return ANSI_REGEX.replace(folded, "")
+            .filter { it == '\n' || it == '\t' || it.code >= 0x20 }
+    }
+
+    /**
+     * [T-agent-bg-jobs] Index of an escape sequence at the very end of [text]
+     * that has not been terminated yet, or -1. A reader that cuts a stream at
+     * an arbitrary byte can land inside `ESC[38;5;` - cleaning that slice on
+     * its own would leave `[38;5;` behind as text. The caller keeps the
+     * unfinished sequence for the next read instead.
+     *
+     * Only the last [lookBack] characters are inspected: a real escape
+     * sequence is short, and a stray ESC further back is not a pending one.
+     */
+    fun incompleteEscapeStart(text: String, lookBack: Int = 64): Int {
+        val esc = text.lastIndexOf('\u001B')
+        if (esc < 0 || text.length - esc > lookBack) return -1
+        if (esc == text.length - 1) return esc
+        val rest = text.substring(esc)
+        return when (rest[1]) {
+            // CSI: parameters and intermediates until a final byte 0x40..0x7E.
+            '[' -> if (rest.drop(2).any { it.code in 0x40..0x7E }) -1 else esc
+            // OSC: until BEL or ST (ESC \ - which would itself be the last ESC).
+            ']' -> if ('\u0007' in rest) -1 else esc
+            // Charset designators take one more character.
+            '(', ')' -> if (rest.length >= 3) -1 else esc
+            else -> -1
+        }
+    }
+
+    /**
      * Truncate output if it exceeds maxChars, keeping head and tail.
      */
     fun truncateIfNeeded(output: String, maxChars: Int = 50_000): String {

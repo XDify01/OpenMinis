@@ -471,6 +471,80 @@ object ExecutionCoordinator {
     }
 
     /**
+     * [T-agent-bg-jobs] Run one background job (BackgroundJobRegistry) to
+     * completion in a fresh PRoot process of its own.
+     *
+     * Built like a fresh-process `shell_execute` - the session's mounts
+     * ([fsSessionId]'s, a helper's parent), the user's environment, the device's
+     * seccomp mode, the delete guard - with three deliberate differences:
+     *
+     *  - The shell is NOT registered in [freshShells], so the Stop button and
+     *    "Stop current tool" leave it alone: a job is started precisely so it
+     *    outlives the turn. The registry stops it through [onShell]'s handle,
+     *    and [sessionDidTerminate] ends it with its session.
+     *  - [GlobalShellThrottle] admits it but does not hold a slot for its whole
+     *    run: a 30-minute build must not make every later command wait for
+     *    budget. Its processes still count in the live total the throttle
+     *    reads, so foreground commands give way to it.
+     *  - No PRoot retry flow: the ENOSYS / signal retry re-runs the command,
+     *    which a long job with side effects must not do. A device already in
+     *    compatibility mode starts the job in it.
+     *
+     * Output arrives line by line through [onLine]; the return value is the
+     * command's exit code (124 on its timeout, -1 when it could not start).
+     */
+    internal suspend fun runBackgroundJob(
+        sessionId: String,
+        fsSessionId: String,
+        command: String,
+        timeoutMs: Long,
+        onLine: (String) -> Unit,
+        isStopped: () -> Boolean,
+        onShell: (FreshProcessShell) -> Unit,
+    ): Int {
+        if (!PRootKernel.isBooted) {
+            Log.i(TAG, "[$sessionId] Auto-booting PRootKernel for a background job")
+            PRootKernel.boot(appContext)
+        }
+        if (fsSessionId != sessionId) mountedSessionIds[sessionId] = fsSessionId
+        val admitted = GlobalShellThrottle.run(tag = "$sessionId/job") { Unit }
+        if (admitted is GlobalShellThrottle.Outcome.QueueTimedOut) {
+            onLine(
+                "[Minis] not started: waited ${admitted.waitedMs / 1000}s for Android's per-app process " +
+                    "limit to free up (${admitted.lastLiveCount} Minis processes running). Nothing was run.",
+            )
+            return -1
+        }
+        if (isStopped()) return FreshProcessShell.CANCELLED_EXIT
+        val shell = FreshProcessShell(
+            context = appContext,
+            sessionId = sessionId,
+            sessionBindMounts = buildSessionBindMounts(fsSessionId),
+            useNoSeccomp = ProotCompatMode.useNoSeccomp,
+        )
+        onShell(shell)
+        val guardCommand = com.openminis.app.fileguard.FileGuardWiring.commandWillStart(sessionId, ownProcess = true)
+        var guardNote: String? = null
+        val (output, exit) = try {
+            shell.execute(
+                command = command,
+                timeout = timeoutMs,
+                envVars = envVarRepository?.allAsDict() ?: emptyMap(),
+                lineCallback = onLine,
+            )
+        } finally {
+            guardNote = com.openminis.app.fileguard.FileGuardWiring.commandDidEnd(guardCommand)
+            ProotSeccompDiag.collect()
+        }
+        // What only the returned text carries: a spawn failure or the
+        // out-of-memory notice never went through the line callback.
+        if (exit == -1 && output.startsWith(FreshProcessShell.SPAWN_FAILED_PREFIX)) onLine(output)
+        if (exit == FreshProcessShell.OUTPUT_OVERFLOW_EXIT) onLine(output)
+        guardNote?.let { note -> note.lines().forEach(onLine) }
+        return exit
+    }
+
+    /**
      * A fresh process that could not be spawned (see FreshProcessShell's
      * spawn catch) ran nothing and is safe to retry. Everything else - a
      * warm shell that died, a command killed mid-run - may have had effects.
@@ -777,6 +851,10 @@ object ExecutionCoordinator {
         // commands are untouched.
         val stoppedFresh = stopFreshShells(sessionId)
         if (stoppedFresh > 0) Log.i(TAG, "[$sessionId] $stoppedFresh fresh-process command(s) killed on terminate")
+        // [T-agent-bg-jobs] Background jobs and agent terminals outlive turns
+        // and the Stop button, but not their session.
+        runCatching { com.openminis.app.sandbox.jobs.BackgroundJobRegistry.sessionDidTerminate(sessionId) }
+        runCatching { com.openminis.app.sandbox.terminals.AgentTerminals.sessionDidTerminate(sessionId) }
     }
 
     /**

@@ -730,6 +730,10 @@ class MinisApp : Application(), ImageLoaderFactory {
         RootfsManager.getInstance(this)
         ExecutionCoordinator.init(this)
         ExecutionCoordinator.envVarRepository = envVarRepository
+        // [T-agent-bg-jobs] background_job and agent_terminal: wire the job
+        // runner (fresh PRoot process per job) and the PTY factory.
+        com.openminis.app.sandbox.jobs.SandboxJobRunner.install(this)
+        com.openminis.app.sandbox.terminals.AgentTerminals.install(this)
 
         // Privacy Mode store + redactor wiring. Mirrors iOS
         // EnvVarPrivacyStore.init / EnvVarRedactor static handoff.

@@ -74,6 +74,22 @@ class AgentToolSwitchTest {
     }
 
     @Test
+    fun `background jobs and agent terminals ride one switch that removes both`() {
+        // [T-agent-bg-jobs]
+        assertEquals(AgentToolSwitch.BACKGROUND, AgentToolSwitch.governing("background_job"))
+        assertEquals(AgentToolSwitch.BACKGROUND, AgentToolSwitch.governing("agent_terminal"))
+        assertEquals("agent.tools.background.enabled", AgentToolSwitch.BACKGROUND.key)
+        assertTrue(AgentToolSwitch.BACKGROUND.defaultValue)
+        val on = AgentTools.makeAgentTools().map { it.name }
+        assertTrue(on.containsAll(listOf("background_job", "agent_terminal")))
+        val off = AgentTools.makeAgentTools(backgroundEnabled = false).map { it.name }
+        assertFalse("background_job" in off || "agent_terminal" in off)
+        assertTrue("shell_execute" in off)
+        // Helpers get them too: a sub agent may need a long build as much as its parent.
+        assertTrue("background_job" in AgentTools.makeAgentTools(isHelper = true).map { it.name })
+    }
+
+    @Test
     fun `a helper never gets delegation even with the switch on`() {
         // Depth cap: helpers must not spawn helpers. The switch must not be
         // able to re-open that path.

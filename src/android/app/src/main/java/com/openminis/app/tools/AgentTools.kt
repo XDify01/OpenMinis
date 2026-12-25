@@ -50,6 +50,9 @@ object AgentTools {
         // not a sub agent, an interactive run). Not in the list = does not
         // exist: no schema, no prompt line, no retries on it. Last, as on iOS.
         userAskExposed: Boolean = false,
+        // [T-agent-bg-jobs] Settings › Agent Tools can remove background_job +
+        // agent_terminal globally (AgentToolSwitch.BACKGROUND).
+        backgroundEnabled: Boolean = true,
     ): List<AgentToolDefinition> = buildList {
         add(shellExecuteDefinition())
         add(FileReadTool.definition())
@@ -59,6 +62,10 @@ object AgentTools {
             add(ReadImageTool.definition())
         }
         if (browserEnabled) add(browserUseDefinition())
+        if (backgroundEnabled) {
+            add(BackgroundJobTool.definition())
+            add(AgentTerminalTool.definition())
+        }
         if (memoryEnabled) {
             if (!isHelper) add(memoryWriteDefinition())
             add(memoryGetDefinition())

@@ -2774,6 +2774,7 @@ class ChatViewModel(
             isHelper = isHelper,
             delegateEnabled = com.openminis.app.tools.AgentToolSwitch.AGENTS.isEnabled(context),
             browserEnabled = com.openminis.app.tools.AgentToolSwitch.BROWSER.isEnabled(context),
+            backgroundEnabled = com.openminis.app.tools.AgentToolSwitch.BACKGROUND.isEnabled(context),
             // [T-sub-agents-v1] Rebuilt on every schema build (this property is
             // not cached), so renaming a sub agent takes effect on the next
             // request and the enum can never advertise a name the resolver
@@ -15184,7 +15185,16 @@ class ChatViewModel(
                             outputForLLM
                         }
 
-                        resultParts.add(ToolResultWrap.part(id, name, outputForLLMWithNote, result))
+                        // [T-agent-bg-jobs] Background jobs that ended since the
+                        // model last looked are named once, on the next tool
+                        // result of this session, so it learns of a finished
+                        // build without polling for it.
+                        val outputWithJobNote = com.openminis.app.sandbox.jobs.BackgroundJobRegistry
+                            .drainFinishedNote(activeSessionId)
+                            ?.let { note -> "$outputForLLMWithNote\n\n$note" }
+                            ?: outputForLLMWithNote
+
+                        resultParts.add(ToolResultWrap.part(id, name, outputWithJobNote, result))
                             } finally {
                                 SessionActivityTracker.toolFinished()
                             }
@@ -15586,6 +15596,23 @@ class ChatViewModel(
                     toolDisabledResult("browser_use")
                 }
             "memory_write" -> executeMemoryWriteTool(argsJson)
+            // [T-agent-bg-jobs] Detached jobs and agent PTYs, keyed by the
+            // dispatching session (a helper's own) and run with fsSessionId's
+            // files. Refused at the dispatcher too when switched off.
+            com.openminis.app.tools.BackgroundJobTool.NAME ->
+                if (com.openminis.app.tools.AgentToolSwitch.BACKGROUND.isEnabled(context)) {
+                    com.openminis.app.tools.BackgroundJobTool.execute(argsJson, activeSessionId, fsSessionId).also {
+                        com.openminis.app.sandbox.SandboxFileChanges.toolFinished(name)
+                    }
+                } else {
+                    toolDisabledResult(name)
+                }
+            com.openminis.app.tools.AgentTerminalTool.NAME ->
+                if (com.openminis.app.tools.AgentToolSwitch.BACKGROUND.isEnabled(context)) {
+                    com.openminis.app.tools.AgentTerminalTool.execute(argsJson, activeSessionId, fsSessionId)
+                } else {
+                    toolDisabledResult(name)
+                }
             // [T-sub-agents-v1] One tool, five actions. The legacy names are
             // accepted so a replayed call from a transcript written before the
             // rename still dispatches instead of hitting "Unknown tool".
@@ -18283,6 +18310,16 @@ Memory system (currently DISABLED):
             else -> "\n" + com.openminis.app.agent.userask.UserAskPromptText.TOOL_LIST_LINE
         }
         val minisUrlNote = if (browserToolEnabled) """IMPORTANT: minis:// URLs are app-internal — they are NOT web URLs. Do NOT pass minis:// action URLs (open_terminal, views, settings) to browser_use — those are app deep links, use Markdown links in chat instead. However, minis:// resource URLs CAN be opened in browser_use with navigate. All directories under /var/minis/ are accessible: workspace, attachments, offloads, shared, etc. The built-in browser fully supports minis:// — HTML pages and all sub-resources (JS, CSS, images, fonts, etc.) referenced via minis:// absolute URLs or relative paths resolve correctly within the current session. When building multi-file web projects, use file_write to create files in the same directory (e.g. /var/minis/workspace/myapp/), then reference sub-resources with relative paths in HTML (e.g. <link href="style.css">, <script src="app.js">, <img src="logo.png">). The browser resolves relative paths against the minis:// base URL automatically. Cross-directory references also work with absolute minis:// URLs (e.g. <img src="minis://attachments/photo.png"> from a workspace HTML page). Navigate to the entry HTML to preview, e.g. minis://workspace/myapp/index.html.""" else """IMPORTANT: minis:// URLs are app-internal — they are NOT web URLs. Do NOT treat minis:// action URLs (open_terminal, views, settings) as web links — those are app deep links, use Markdown links in chat instead."""
+        // [T-agent-bg-jobs] Same prompt/schema rule as browser_use: the bullets
+        // exist only while the tools are in the schema.
+        val backgroundToolsOn = com.openminis.app.tools.AgentToolSwitch.BACKGROUND.isEnabled(context)
+        val backgroundToolBullets = if (backgroundToolsOn) {
+            "\n- background_job: Run a long command (build, install, test suite, download, dev server) detached from the turn: action=start returns a job_id at once; output / wait (with wait_seconds) / list / kill follow it up, in this turn or later ones. You are told in a later tool result when a job ends, so do not poll in a tight loop. Its full log is at /var/minis/offloads/jobs/<job_id>.log." +
+                "\n- agent_terminal: An interactive PTY terminal you drive yourself, for REPLs, prompts that wait for y/N or a passphrase, full-screen TUIs, or a server console you want to type into: open, send (text and key names), read (new output; returns the screen while a TUI runs), snapshot, signal, resize, close. Close terminals you are done with."
+        } else ""
+        val backgroundServicesHint = if (backgroundToolsOn) {
+            " Prefer the background_job tool for anything long-running: it keeps the log, reports when the job ends, and can be killed."
+        } else ""
         // [T-prompt-file-search-rg] The "File search" bullet below is the single
         // place for finding files and searching their contents, and steers the
         // model to rg (not in the default rootfs, hence the install-once step).
@@ -18293,7 +18330,7 @@ Available tools:
 - shell_execute: Run any shell command. Each invocation is an isolated process with stdout/stderr captured. Prefer this for most tasks — it is a real Linux environment with persistent filesystem. The sandbox is Arch Linux ARM (aarch64, glibc). Common tools can be installed with pacman (package names: python, python-pip, wget, git, openssh, nodejs, npm, etc.); Python packages via pip install. Use `command -v <cmd>` to check if a tool is already installed before installing — many packages persist across sessions. When you need to wait before checking results (e.g. polling, waiting for a process), use the `delay` parameter instead of `sleep` in the command — delay blocks the agent flow without occupying the shell, so other concurrent tasks can use it during the wait. This avoids resource contention. Execution discipline for long-running or dispatched work: make tool calls immediately instead of describing intentions, and keep working until the task is complete. Within a turn, `delay` is your wait mechanism — to follow up on something still running, chain delay-then-check calls at a task-appropriate interval until you have the result or hit a sensible retry cap. For a check that should happen AFTER this turn ends, register it by running `minis-scheduled create …` via shell_execute (see the CLI list) — it fires a new turn at the scheduled time through a system alarm. NEVER end a turn with a promise of future action: 'I'll keep monitoring', 'will sync the result later', and ending right after a single still-running status check with 'let's keep waiting' are all the same violation — once your turn ends, NOTHING runs until the user's next message. If polling to completion is genuinely not worth blocking the turn, close honestly instead: either register a `minis-scheduled` follow-up (say so, with its task id) or state that you will only learn the outcome when the user next messages; see 'Scheduled tasks' later in this prompt.
 - file_read: Read file contents (faster than cat).
 - file_write: Create new files or overwrite existing files (faster than echo/tee).
-- file_edit: Edit existing files with exact string replacement (old_string → new_string). Preferred over file_write for modifications — always file_read first.
+- file_edit: Edit existing files with exact string replacement (old_string → new_string). Preferred over file_write for modifications — always file_read first.${backgroundToolBullets}
 ${browserPromptBullet}${userAskPromptLine}
 
 Shared directory /var/minis/ (bidirectional read/write between shell and app):
@@ -18334,7 +18371,7 @@ File creation guidelines:
 - Packages: install with `pacman -Syu --needed --noconfirm <pkg>` — sync and full upgrade in the same command, Arch's only supported way; never run `pacman -Sy` alone, since installing after a bare refresh can leave libraries out of step and break programs. Search with `pacman -Ss <term>`; find the package that ships a command with `pacman -Fy` once, then `pacman -F <cmd>`. The first pacman run sets up its signing keyring, which takes a few seconds. If pacman says the database is locked and no other pacman is running, remove /var/lib/pacman/db.lck.
 - Python packages: most PyPI packages ship manylinux aarch64 wheels, which run on this glibc system, so `pip install <name>` usually works (get pip first: `pacman -Syu --needed --noconfirm python python-pip`). For heavy scientific stacks the Arch packages are a quick alternative: `pacman -Ss python-<name>`, e.g. python-numpy python-pandas python-matplotlib python-pillow python-scipy. For matplotlib, always set `matplotlib.use('Agg')` before importing pyplot — there is no display server in the sandbox.
 - Java: install a JDK with `pacman -Syu --needed --noconfirm jdk21-openjdk` (jdk17-openjdk / jdk11-openjdk / jdk8-openjdk for older projects). JDK 8's javac needs the `-d` output directory to exist.
-- Background services: each shell_execute runs in an isolated process. When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: `python3 -m http.server 8765 > /dev/null 2>&1 &`. Without redirection the server dies silently after the command finishes.
+- Background services: each shell_execute runs in an isolated process. When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: `python3 -m http.server 8765 > /dev/null 2>&1 &`. Without redirection the server dies silently after the command finishes.${backgroundServicesHint}
 - File search & text scanning: use ripgrep (`rg`) for EVERY scan of files — finding names, keyword/regex search, field extraction, log analysis — on one file or a whole tree. Never use grep/awk/sed/find here, rg is far faster. Contents: `rg -n 'pattern' <dir>` (`-i` ignore case, `-w` whole word, `-F` literal, `-l` file names only, `-t py` or `-g '*.md'` to filter files). File names: `rg --files <dir> -g '*.pdf'`, or `rg --files <dir> | rg 'name'`. rg skips hidden, .gitignored and binary files by default; add `-uuu` to search everything. If `command -v rg` finds nothing, install it once with `pacman -Syu --needed --noconfirm ripgrep`. `**` recursive glob (globstar) is off in the shell — use rg instead. When looking for user files, do NOT scan the whole filesystem: search /var/minis/ first (workspace/attachments/shared for the current session, mounts/* for user-provided external folders), and widen the scope only if the file is clearly not there.
 
 Tool call style:

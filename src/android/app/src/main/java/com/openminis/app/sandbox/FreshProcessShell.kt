@@ -223,6 +223,10 @@ internal class FreshProcessShell(
         } finally {
             watchdog.cancel()
             monitor.cancel()
+            // [T-agent-bg-jobs] Hand over a last line that never got its
+            // newline (a prompt, a final "Done" without \n). The preview
+            // could live without it; a background job's log cannot.
+            runCatching { lines?.flush() }
         }
 
         // Stderr goes after stdout: separate pipes cannot be re-interleaved.
