@@ -25,6 +25,13 @@ enum class AgentToolSwitch(val key: String, val defaultValue: Boolean) {
      *  disable a feature existing users have. */
     AGENTS("agent.tools.agents.enabled", true),
 
+    /**
+     * [T-agent-bg-jobs] background_job + agent_terminal - detached commands and
+     * interactive PTYs the agent drives. On by default; Android only, so the
+     * key has no iOS twin.
+     */
+    BACKGROUND("agent.tools.background.enabled", true),
+
     /** [T-port-user-ask] user_ask - on by default, as on iOS (UserAskSettings.defaultEnabled). */
     USER_ASK(com.openminis.app.agent.userask.UserAskSettingsSpec.ENABLED_KEY, com.openminis.app.agent.userask.UserAskSettingsSpec.DEFAULT_ENABLED),
     ;
@@ -50,6 +57,7 @@ enum class AgentToolSwitch(val key: String, val defaultValue: Boolean) {
             // replayed call from an older transcript.
             "subagent_task", "delegate_task", "agent_status" -> AGENTS
             com.openminis.app.agent.userask.UserAskPromptText.TOOL_NAME -> USER_ASK
+            BackgroundJobTool.NAME, AgentTerminalTool.NAME -> BACKGROUND
             else -> null
         }
 

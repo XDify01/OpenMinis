@@ -32,6 +32,9 @@ fun AgentToolsSettingsScreen(onBack: () -> Unit) {
     var browserEnabled by remember {
         mutableStateOf(AgentToolSwitch.BROWSER.isEnabled(context))
     }
+    var backgroundEnabled by remember {
+        mutableStateOf(AgentToolSwitch.BACKGROUND.isEnabled(context))
+    }
     var userAskEnabled by remember {
         mutableStateOf(com.openminis.app.agent.userask.UserAskSettings.isEnabled(context))
     }
@@ -78,6 +81,18 @@ fun AgentToolsSettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = {
                     browserEnabled = it
                     AgentToolSwitch.BROWSER.setEnabled(context, it)
+                },
+                showDivider = false,
+            )
+        }
+        // [T-agent-bg-jobs] background_job + agent_terminal share one switch.
+        SettingsSection(footer = stringResource(R.string.agent_tools_background_footer)) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.agent_tools_background),
+                checked = backgroundEnabled,
+                onCheckedChange = {
+                    backgroundEnabled = it
+                    AgentToolSwitch.BACKGROUND.setEnabled(context, it)
                 },
                 showDivider = false,
             )

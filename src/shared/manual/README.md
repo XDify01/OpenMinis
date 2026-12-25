@@ -23,7 +23,8 @@ Read-only built-in manual about Minis itself on this device. Search, don't brows
 | 闪退, 崩溃, 日志, 报 bug; 后台保活, 灵动岛, 定位图标 | faq/crash-logs-bug-report.md, faq/background-keepalive.md, errors/app-errors.md |
 | 子代理, subagent, 委派; 记忆, memory, Soul, GLOBAL.md | concepts/subagents.md, faq/memory-soul.md |
 <!--@end-->
-| 生图, 语音, TTS, ASR, 视频, imageEndpointMode, minis-model-use | config/image-voice-video.md |
+<!--@platform android-->| 后台任务, background_job, 长任务, 日志; 交互终端, agent_terminal, REPL, TUI | concepts/background-jobs.md |
+<!--@end-->| 生图, 语音, TTS, ASR, 视频, imageEndpointMode, minis-model-use | config/image-voice-video.md |
 | 环境变量, envvars, 隐私模式<!--@platform ios,macos-->, MINIS_SHORTCUT_OPT_<!--@end--> | config/envvars.md |
 | <!--@platform ios,macos,android-->Tailscale, 代理, proxy, 网络路由, <!--@end-->DNS<!--@platform ios,macos-->, Surge<!--@end--><!--@platform windows-->, network.dnsMode, Bonjour<!--@end--> | config/network-tailscale.md |
 | minis:// 设置链接, deeplink 路由; 怎么写 deeplink | deeplinks/routes.md, deeplinks/writing-rules.md |

@@ -34,6 +34,9 @@ The shell is PRoot: Arch Linux ARM (aarch64, glibc), `/bin/sh` is bash in POSIX 
 <!--@platform ios,macos,windows-->
 - Background servers: each shell_execute is its own process; redirect output or the server dies with SIGPIPE: `python3 -m http.server 8765 > /dev/null 2>&1 &`.
 <!--@end-->
+<!--@platform android-->
+- Long-running work (builds, installs, servers): the agent's `background_job` tool runs it detached and keeps the log; interactive programs (REPLs, y/N prompts, TUIs) go in `agent_terminal` (concepts/background-jobs.md). A plain `cmd &` in shell_execute must redirect its output, or it dies with SIGPIPE: `python3 -m http.server 8765 > /dev/null 2>&1 &`.
+<!--@end-->
 - Search: `rg` (install once: <!--@platform ios,macos,windows-->`apk add ripgrep`<!--@end--><!--@platform android-->`pacman -Syu --needed --noconfirm ripgrep`<!--@end-->); it is much faster than `grep -r`<!--@platform ios,macos--> (85-174 s vs 1.5-2.9 s on one iPhone 11 test)<!--@end-->.
 - Search user files under /var/minis first, not the whole filesystem.
 <!--@platform ios,macos-->
