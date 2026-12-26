@@ -173,7 +173,9 @@ class SandboxFilesRefreshTest {
     @Test
     fun `the tools, the Files page and the preview are wired to the signal`() {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
-        assertEquals(3, Regex(Regex.escape("SandboxFileChanges.toolFinished(name)")).findAll(vm).count())
+        // file_write, file_edit, shell_execute and background_job (a job can
+        // write files too; [T-agent-bg-jobs]).
+        assertEquals(4, Regex(Regex.escape("SandboxFileChanges.toolFinished(name)")).findAll(vm).count())
         val browser = ProductionSources.read("ui/sandbox/FileBrowserScreen.kt")
         assertTrue(browser.contains("OnSandboxFilesMayHaveChanged { viewModel.refresh() }"))
         assertTrue(browser.contains("onRefresh = { viewModel.refresh(byUser = true) }"))

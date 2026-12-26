@@ -218,6 +218,12 @@ mkdir -p src/android/app/libs && cp deps/build/rclone/rclone.aar src/android/app
   the backup feature's remote destinations. It needs `ANDROID_NDK_HOME` (or
   `ANDROID_HOME`) set, and it writes to `deps/build/rclone/`; Gradle reads the
   `.aar` from `src/android/app/libs/`, so copy it there as shown above.
+  On Go 1.27 and newer the script builds with `GOEXPERIMENT=nojsonv2`: Go 1.27
+  turns the jsonv2 experiment on by default, and the pinned
+  `github.com/go-json-experiment/json` (a tailscale dependency) then fails with
+  `undefined: json.SkipFunc` / `json.DiscardUnknownMembers`. The setting makes
+  it use its own JSON code, as Go 1.25 and 1.26 do by default. If you set
+  `GOEXPERIMENT` yourself, the script leaves any jsonv2 choice of yours alone.
 
 All of these outputs are gitignored — they are build artifacts, so rerun the
 scripts rather than committing them.
@@ -262,6 +268,21 @@ configuration; these flags alone establish no percentage improvement.
 ./gradlew :app:connectedAndroidTest     # instrumented; needs a device/emulator
 ```
 
+### Memory
+
+`src/android/gradle.properties` gives the Gradle daemon and the Kotlin
+compile daemon 6 GB each (`org.gradle.jvmargs`, `kotlin.daemon.jvmargs`), and
+the unit-test JVM gets 4 GB (`testOptions` in `app/build.gradle.kts`). Less
+than that fails with `GC overhead limit exceeded` in `compileDebugKotlin`, or
+with `OutOfMemoryError` in the Robolectric and ctx scenario tests. A build
+plus tests therefore wants about 16 GB of RAM; under WSL, raise its memory in
+`.wslconfig` if needed. To use other values on one machine, set them in
+`~/.gradle/gradle.properties`, which takes precedence over the project file.
+
+Some unit tests use Robolectric, which downloads its Android framework jars
+(`org.robolectric:android-all-instrumented`, 80 to 200 MB each) from Maven
+Central into `~/.m2` the first time they run.
+
 ---
 
 ## Troubleshooting
@@ -286,6 +307,13 @@ the simulator note above.
 FFmpeg build log, or the `yadif_videotoolbox` filter is absent — install it with
 `xcodebuild -downloadComponent MetalToolchain`, then rerun
 `./deps/build_ffmpeg.sh`.
+
+**Android: `compileGithubDebugKotlin` fails with `GC overhead limit exceeded`**
+— the Gradle or Kotlin daemon has too little heap. See [Memory](#memory).
+
+**Android: `undefined: json.SkipFunc` while building rclone** — Go 1.27's
+jsonv2 experiment; `build_rclone_android.sh` sets `GOEXPERIMENT=nojsonv2`
+unless your own `GOEXPERIMENT` already names jsonv2.
 
 **Android: `Could not find :rclone:`** — `rclone.aar` is not in
 `src/android/app/libs/`. Run `./deps/build_rclone_android.sh` and copy

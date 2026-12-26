@@ -2032,6 +2032,8 @@
     <string name="settings_agent_tools_subtitle">Quali strumenti facoltativi può usare l\'agente</string>
     <string name="agent_tools_browser">Uso del browser</string>
     <string name="agent_tools_browser_footer">Naviga sul web nel browser integrato: apri le pagine, leggile, fai clic e digita. Stabile e attivo per impostazione predefinita. Quando è disattivato, lo strumento viene rimosso da ogni conversazione: il modello non lo vede affatto.</string>
+    <string name="agent_tools_background">Processi in background e terminali</string>
+    <string name="agent_tools_background_footer">Consente all\'agente di eseguire comandi lunghi in background (build, installazioni, server) e di gestire terminali interattivi (REPL, prompt, programmi a schermo intero) per più turni. Si fermano quando finiscono, quando vengono chiusi o quando si chiude la chat. Se disattivato, entrambi gli strumenti vengono rimossi da ogni conversazione.</string>
     <string name="agent_tools_agents">Agenti</string>
     <string name="agent_tools_agents_footer">Affida sotto-attività autonome a sub-agenti che lavorano in sessioni nascoste proprie e poi riferiscono il risultato. Lo stesso strumento permette all\'assistente anche di controllare o interrompere ciò che ha avviato. Configura l\'elenco in Impostazioni › Agenti › Sub-agenti.</string>
     <string name="settings_agents">Sub-agenti</string>

@@ -253,6 +253,17 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Gradle's default test JVM heap (512 MB) is far too small for this
+        // suite: Robolectric keeps a whole android-all framework per SDK level
+        // in memory, and the ctx/Robo scenario tests replay large transcripts.
+        // With the default, ~20 of them die with OutOfMemoryError /
+        // InternalError and the JVM then stalls in a later MockWebServer test
+        // (seen in provider.ClaudeFable52Test) instead of finishing. The
+        // testDebugUnitTest alias below copies these settings.
+        unitTests.all { test ->
+            test.maxHeapSize = "4g"
+            test.jvmArgs("-XX:+UseParallelGC", "-XX:+HeapDumpOnOutOfMemoryError")
+        }
     }
 
     // [T-android-downgrade-compat] MigrationTestHelper loads the exported

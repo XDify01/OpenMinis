@@ -2348,6 +2348,8 @@
     <string name="settings_agent_tools_subtitle">Welche optionalen Tools der Agent verwenden darf</string>
     <string name="agent_tools_browser">Browser-Nutzung</string>
     <string name="agent_tools_browser_footer">Im In-App-Browser im Web surfen: Seiten öffnen, lesen, klicken und tippen. Stabil und standardmäßig an. Wenn aus, wird das Tool aus jeder Unterhaltung entfernt – das Modell sieht es überhaupt nicht.</string>
+    <string name="agent_tools_background">Hintergrundjobs &amp; Terminals</string>
+    <string name="agent_tools_background_footer">Lässt den Agenten lange Befehle im Hintergrund ausführen (Builds, Installationen, Server) und interaktive Terminals (REPLs, Eingabeaufforderungen, Vollbildprogramme) über mehrere Runden steuern. Sie enden, wenn sie fertig sind, geschlossen werden oder der Chat geschlossen wird. Wenn aus, werden beide Tools aus jeder Unterhaltung entfernt.</string>
     <string name="agent_tools_agents">Agenten</string>
     <string name="agent_settings_allow">Agenten erlauben</string>
     <string name="agent_settings_sub_model">Modell für einfache Aufgaben</string>

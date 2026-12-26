@@ -43,7 +43,19 @@ command -v gomobile >/dev/null || {
 mkdir -p "$BUILD"
 cd "$SRC"
 
-echo "==> $(go version) tags='${GO_TAGS}'"
+# Go 1.27 turns the jsonv2 experiment on by default. With it on, the pinned
+# github.com/go-json-experiment/json (pulled in by tailscale) compiles its
+# alias.go against the standard library's encoding/json/v2, whose API has
+# since moved on ("undefined: json.SkipFunc / json.DiscardUnknownMembers").
+# nojsonv2 makes it use its own implementation, which is what Go 1.25 and
+# 1.26 do by default, so the result is the same on every supported Go.
+# Leave GOEXPERIMENT alone if the caller already decided about jsonv2.
+case ",${GOEXPERIMENT:-}," in
+  *jsonv2*) ;;
+  *) export GOEXPERIMENT="${GOEXPERIMENT:+$GOEXPERIMENT,}nojsonv2" ;;
+esac
+
+echo "==> $(go version) tags='${GO_TAGS}' GOEXPERIMENT='${GOEXPERIMENT}'"
 
 # arm64-v8a only, matching the app's existing ndk abiFilters.
 gomobile bind -v \

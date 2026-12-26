@@ -2064,6 +2064,8 @@
     <string name="settings_agent_tools_subtitle">Koje neobavezne alate agent smije koristiti</string>
     <string name="agent_tools_browser">Korištenje preglednika</string>
     <string name="agent_tools_browser_footer">Pregledavanje weba u ugrađenom pregledniku: otvaranje stranica, čitanje, klikanje i upisivanje. Stabilno i uključeno po zadanom. Kad je isključeno, alat se uklanja iz svakog razgovora — model ga uopće ne vidi.</string>
+    <string name="agent_tools_background">Pozadinski poslovi i terminali</string>
+    <string name="agent_tools_background_footer">Omogućuje agentu pokretanje dugih naredbi u pozadini (izgradnje, instalacije, poslužitelji) i upravljanje interaktivnim terminalima (REPL-ovi, upiti, programi preko cijelog zaslona) kroz više poteza. Zaustavljaju se kad završe, kad se zatvore ili kad se zatvori razgovor. Kad je isključeno, oba alata uklanjaju se iz svih razgovora.</string>
     <string name="agent_tools_agents">Agenti</string>
     <string name="agent_tools_agents_footer">Predajte zaokružene podzadatke podagentima koji rade u vlastitim skrivenim sesijama i javljaju rezultat. Isti alat asistentu omogućuje i provjeru ili zaustavljanje pokrenutog. Popis postavite u Postavke › Agenti › Podagenti.</string>
     <string name="settings_agents">Podagenti</string>

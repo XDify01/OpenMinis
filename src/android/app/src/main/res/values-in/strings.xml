@@ -2326,6 +2326,8 @@
     <string name="settings_agent_tools_subtitle">Alat opsional mana yang boleh digunakan agen</string>
     <string name="agent_tools_browser">Penggunaan Browser</string>
     <string name="agent_tools_browser_footer">Jelajahi web di browser dalam aplikasi: buka halaman, baca, klik, dan ketik. Stabil dan aktif secara default. Saat nonaktif, alat ini dihapus dari setiap percakapan — model sama sekali tidak melihatnya.</string>
+    <string name="agent_tools_background">Tugas Latar Belakang &amp; Terminal</string>
+    <string name="agent_tools_background_footer">Memungkinkan agen menjalankan perintah panjang di latar belakang (build, instalasi, server) dan mengendalikan terminal interaktif (REPL, prompt, program layar penuh) di beberapa giliran. Berhenti saat selesai, ditutup, atau saat obrolan ditutup. Saat nonaktif, kedua alat dihapus dari setiap percakapan.</string>
     <string name="agent_tools_agents">Agen</string>
     <string name="agent_settings_allow">Izinkan agen</string>
     <string name="agent_settings_sub_model">Model untuk tugas sederhana</string>

@@ -2321,6 +2321,8 @@
     <string name="settings_agent_tools_subtitle">Agent\'ın kullanabileceği isteğe bağlı araçlar</string>
     <string name="agent_tools_browser">Tarayıcı Kullanımı</string>
     <string name="agent_tools_browser_footer">Uygulama içi tarayıcıda web\'e göz atın: sayfaları açın, okuyun, tıklayın ve yazın. Kararlıdır ve varsayılan olarak açıktır. Kapalıyken araç tüm konuşmalardan kaldırılır — model onu hiç görmez.</string>
+    <string name="agent_tools_background">Arka Plan İşleri ve Terminaller</string>
+    <string name="agent_tools_background_footer">Ajanın uzun komutları arka planda çalıştırmasına (derlemeler, kurulumlar, sunucular) ve etkileşimli terminalleri (REPL ortamları, istemler, tam ekran programlar) birden çok tur boyunca kullanmasına izin verir. Bittiklerinde, kapatıldıklarında veya sohbet kapatıldığında dururlar. Kapalıyken iki araç da tüm sohbetlerden kaldırılır.</string>
     <string name="agent_tools_agents">Agent\'lar</string>
     <string name="agent_settings_allow">Agent\'lara izin ver</string>
     <string name="agent_settings_sub_model">Basit görevler için model</string>

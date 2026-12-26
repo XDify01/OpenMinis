@@ -2025,6 +2025,8 @@
     <string name="settings_agent_tools_subtitle">Welke optionele tools de agent mag gebruiken</string>
     <string name="agent_tools_browser">Browser Use</string>
     <string name="agent_tools_browser_footer">Surf op het web in de ingebouwde browser: open pagina\'s, lees ze, klik en typ. Stabiel en standaard ingeschakeld. Als dit uit staat, wordt de tool uit elk gesprek verwijderd — het model ziet hem helemaal niet.</string>
+    <string name="agent_tools_background">Achtergrondtaken &amp; terminals</string>
+    <string name="agent_tools_background_footer">Laat de agent lange opdrachten op de achtergrond uitvoeren (builds, installaties, servers) en interactieve terminals bedienen (REPL\'s, prompts, programma\'s op volledig scherm) over meerdere beurten. Ze stoppen als ze klaar zijn, gesloten worden of als de chat gesloten wordt. Als dit uit staat, worden beide tools uit elk gesprek verwijderd.</string>
     <string name="agent_tools_agents">Agents</string>
     <string name="agent_tools_agents_footer">Geef op zichzelf staande subtaken aan subagents die in hun eigen verborgen sessies werken en verslag uitbrengen. Met dezelfde tool kan de assistent ook controleren of stoppen wat hij heeft gestart. Stel de lijst in onder Instellingen › Agents › Subagents.</string>
     <string name="settings_agents">Subagenten</string>

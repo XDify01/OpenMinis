@@ -2357,6 +2357,8 @@
     <string name="settings_agent_tools_subtitle">Których opcjonalnych narzędzi może używać agent</string>
     <string name="agent_tools_browser">Użycie przeglądarki</string>
     <string name="agent_tools_browser_footer">Przeglądaj sieć w przeglądarce w aplikacji: otwieraj strony, czytaj je, klikaj i wpisuj. Stabilne i domyślnie włączone. Po wyłączeniu narzędzie jest usuwane ze wszystkich rozmów — model w ogóle go nie widzi.</string>
+    <string name="agent_tools_background">Zadania w tle i terminale</string>
+    <string name="agent_tools_background_footer">Pozwala agentowi uruchamiać długie polecenia w tle (kompilacje, instalacje, serwery) i obsługiwać interaktywne terminale (REPL, monity, programy pełnoekranowe) przez wiele tur. Zatrzymują się po zakończeniu, po zamknięciu lub po zamknięciu czatu. Po wyłączeniu oba narzędzia są usuwane ze wszystkich rozmów.</string>
     <string name="agent_tools_agents">Agenci</string>
     <string name="agent_settings_allow">Zezwalaj na agentów</string>
     <string name="agent_settings_sub_model">Model do prostych zadań</string>

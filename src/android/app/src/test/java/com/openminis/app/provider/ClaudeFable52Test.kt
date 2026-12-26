@@ -86,6 +86,11 @@ class ClaudeFable52Test {
             model = model,
             basePath = server.url("/").toString().trimEnd('/'),
             isOAuth = true,
+            // The public mirror ships no Claude Code identifier prompt
+            // (provider-customization.properties), and without one the OAuth
+            // path throws before it sends anything. Inject a stand-in, as
+            // AnthropicProviderTest does, so the request is really built.
+            oauthIdentifierPrompt = { "synthetic-mock-identifier" },
         )
         runCatching {
             runBlocking {
@@ -95,7 +100,10 @@ class ClaudeFable52Test {
                 )
             }
         }
-        return server.takeRequest()
+        // Bounded: if the provider fails before sending, fail the test
+        // instead of blocking the whole unit-test run forever.
+        return server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)
+            ?: throw AssertionError("MockWebServer received no OAuth request")
     }
 
     @Test

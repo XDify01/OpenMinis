@@ -2348,6 +2348,8 @@
     <string name="settings_agent_tools_subtitle">Les outils facultatifs que l’agent peut utiliser</string>
     <string name="agent_tools_browser">Utilisation du navigateur</string>
     <string name="agent_tools_browser_footer">Naviguez sur le web dans le navigateur intégré : ouvrir des pages, les lire, cliquer et saisir du texte. Stable et activé par défaut. Désactivé, l’outil est retiré de toutes les conversations — le modèle ne le voit pas du tout.</string>
+    <string name="agent_tools_background">Tâches en arrière-plan et terminaux</string>
+    <string name="agent_tools_background_footer">Permet à l\'agent de lancer de longues commandes en arrière-plan (compilations, installations, serveurs) et de piloter des terminaux interactifs (REPL, invites, programmes plein écran) sur plusieurs tours. Ils s\'arrêtent quand ils se terminent, sont fermés ou quand la conversation est fermée. Désactivé, les deux outils sont retirés de toutes les conversations.</string>
     <string name="agent_tools_agents">Agents</string>
     <string name="agent_settings_allow">Autoriser les agents</string>
     <string name="agent_settings_sub_model">Modèle pour les tâches simples</string>
