@@ -40,6 +40,15 @@ add_library(minis_wayland SHARED
 )
 target_compile_options(minis_wayland PRIVATE -std=c11 -Wall -Wextra -Wno-unused-parameter -O2)
 
+# Audio host for the sandbox's PipeWire (see audio/audio_host.h): plays the
+# guest's sound with AAudio and streams the microphone back.
+add_library(minis_audio SHARED
+    audio/audio_host.c
+    audio/audio_aaudio.c
+    audio/audio_jni.c
+)
+target_compile_options(minis_audio PRIVATE -std=c11 -Wall -Wextra -Wno-unused-parameter -O2)
+
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(nativewindow-lib nativewindow)
@@ -47,3 +56,4 @@ target_link_libraries(pty_bridge ${log-lib})
 target_link_libraries(minis_crash_handler ${log-lib})
 target_link_libraries(jieba_jni ${log-lib})
 target_link_libraries(minis_wayland ${log-lib} ${android-lib} ${nativewindow-lib} dl)
+target_link_libraries(minis_audio ${log-lib} aaudio dl)

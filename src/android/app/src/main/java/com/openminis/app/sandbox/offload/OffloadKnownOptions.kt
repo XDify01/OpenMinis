@@ -259,5 +259,9 @@ internal object OffloadKnownOptions {
             values = emptySet(),
             flags = emptySet(),
         ),
+        "minis-audio-ctl" to Known(
+            values = emptySet(),
+            flags = emptySet(),
+        ),
     )
 }

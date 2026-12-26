@@ -20,6 +20,9 @@
          policy, not an OS runtime check, and Minis ships as a sideload.
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Sandbox audio: keeps the microphone open for a recording Linux app
+         while OpenMinis is in the background (AudioForegroundService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- [T-android-backup-fgs] BackupForegroundService is a dataSync service:
          required on Android 14+ to call startForeground with that type. Unlike
          the agent service (moved to mediaPlayback over the 6h/24h cap), a
@@ -518,6 +521,14 @@
             android:name=".display.DisplayForegroundService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Sandbox audio: keeps Linux apps' sound playing (and a recording
+             running) with the screen off. Started on the first sound, stopped
+             when the guest has been quiet for a while. -->
+        <service
+            android:name=".audio.AudioForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone" />
 
         <!-- [T-android-backup-fgs] Keeps a running backup alive in the
              background (progress notification + wake lock). Started by

@@ -101,7 +101,7 @@ class OffloadKnownOptionsTest {
             "minis-scheduled" to "ScheduledTask", "trash" to "Trash",
             "minis-toast" to "Toast", "minis-notify" to "MinisNotify", "minis-on-event" to "HostEvent",
             "minis-doze" to "Doze", "minis-firewall" to "Firewall", "minis-ps" to "Procfs",
-            "minis-display-ctl" to "DisplayCtl",
+            "minis-display-ctl" to "DisplayCtl", "minis-audio-ctl" to "AudioCtl",
         )
         assertEquals(handlers.keys, OffloadKnownOptions.TABLE.keys)
         val read = Regex("""\bargs\.(?:get|getInt|getLong|getDouble|getBool|hasFlag)\(((?:\s*"[\w-]+"\s*,?)+)\s*\)""")

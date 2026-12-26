@@ -955,6 +955,8 @@ class MinisApp : Application(), ImageLoaderFactory {
         NativeOffloadServer.register("minis-ps", com.openminis.app.sandbox.offload.ProcfsOffloadHandler())
         // Linux desktop (Wayland display) session control for the guest's minis-display.
         NativeOffloadServer.register("minis-display-ctl", com.openminis.app.sandbox.offload.DisplayCtlOffloadHandler(this))
+        // Sound server (PipeWire bridged to AAudio) control for the guest's minis-audio.
+        NativeOffloadServer.register("minis-audio-ctl", com.openminis.app.sandbox.offload.AudioCtlOffloadHandler(this))
         com.openminis.app.accessibility.AccessibilityStateMonitor.start(this)
         com.openminis.app.accessibility.AccessibilityKeepOnline.start(this)
 
