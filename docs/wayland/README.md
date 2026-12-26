@@ -92,7 +92,9 @@ published; see [phone-test-checklist.md](phone-test-checklist.md).
 ## Not done
 
 - Multi-window mode (each guest window an Android window): optional in the plan, not started.
-- Audio: a separate track, not part of this work.
+- Audio is its own piece: [../audio/README.md](../audio/README.md) (PipeWire in the
+  sandbox, bridged to AAudio). The desktop session starts it, and apps inside
+  the desktop get sound by default.
 - Strings are English only (no translations yet).
 - Turnip's dma-buf export on KGSL (plan stage 3's first idea) is not needed by
   the layer approach, which imports host buffers instead.
