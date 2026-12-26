@@ -15,7 +15,7 @@
 #   minis-audio stop       stop it
 #   minis-audio restart    stop, then start
 #   minis-audio status     state as JSON (app side) and the local processes
-#   minis-audio logs       recent output of the sound server
+#   minis-audio logs       recent output of the sound server and the tail of its log files
 #   minis-audio test       play a tone, record 3 s from the microphone, and report
 #   minis-audio mic        ask Android for the microphone permission now
 #   minis-audio env        print the exports apps need (already set in every sandbox process)
@@ -40,7 +40,13 @@ PW_CONF_DIR=/etc/pipewire/pipewire.conf.d
 WP_CONF_DIR=/etc/wireplumber/wireplumber.conf.d
 PULSE_CONF_DIR=/etc/pipewire/pipewire-pulse.conf.d
 
-log() { printf 'minis-audio: %s\n' "$*" >&2; }
+# Messages go to stderr (the app runs `minis-audio run 2>&1`) and to
+# session.log, so a failed start can be read later from any terminal.
+log() {
+    printf 'minis-audio: %s\n' "$*" >&2
+    { mkdir -p "$LOG_DIR" && printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG_DIR/session.log"; } 2>/dev/null
+    return 0
+}
 die() { log "$*"; exit 1; }
 
 load_audio_env() {
@@ -237,6 +243,10 @@ cmd_run() {
     load_audio_env
     mkdir -p "$LOG_DIR" "$STATE" "$RUNTIME"
     chmod 700 "$RUNTIME"
+    echo "=== $(date '+%F %T') minis-audio run (pid $$)" >>"$LOG_DIR/session.log" 2>/dev/null
+    # The app writes audio.env into the shared directory before it starts this
+    # job; without it this process likely does not see that directory.
+    [ -e "$AUDIO_DIR/audio.env" ] || log "no $AUDIO_DIR/audio.env: if the app started this, the bind of $AUDIO_DIR is missing and the bridge cannot reach the app"
     if ! is_set_up; then
         log "first start: running setup"
         cmd_setup || exit 1
@@ -347,6 +357,24 @@ cmd_status() {
     is_set_up || echo "not set up yet: run 'minis-audio setup'"
 }
 
+# ---------------------------------------------------------------- logs
+
+cmd_logs() {
+    local out f
+    out=$(minis-audio-ctl logs "$@" 2>&1)
+    if [ -n "${out//[[:space:]]/}" ]; then
+        echo "--- output of the sound server (from the app)"
+        printf '%s\n' "$out"
+    else
+        echo "--- the app has no output from the sound server (not started since the app started)"
+    fi
+    for f in session.log pipewire.log bridge.log; do
+        [ -s "$LOG_DIR/$f" ] || continue
+        echo "--- $LOG_DIR/$f (last 30 lines)"
+        tail -n 30 "$LOG_DIR/$f"
+    done
+}
+
 # ---------------------------------------------------------------- main
 
 sub=${1:-status}
@@ -357,7 +385,8 @@ case "$sub" in
     env) cmd_env ;;
     test) cmd_test "$@" ;;
     status) cmd_status ;;
-    start|stop|restart|logs|mic|stats) exec minis-audio-ctl "$sub" "$@" ;;
+    logs) cmd_logs "$@" ;;
+    start|stop|restart|mic|stats) exec minis-audio-ctl "$sub" "$@" ;;
     -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command '$sub' (minis-audio help)" ;;
 esac

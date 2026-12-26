@@ -40,8 +40,28 @@ desktop runs with CPU rendering and shared memory.
 3. Expect labwc with a dark background and a foot terminal. Tap the
    background for the menu.
 
-If it does not start: `minis-display logs` in a terminal, and
-`/var/log/minis-display/compositor.log`.
+If it does not start, the screen shows the script's own last message.
+`minis-display logs` in a terminal prints the output of the last start
+followed by `/var/log/minis-display/session.log` (the script's messages,
+written even when the app saw nothing), `compositor.log` and `helper.log`.
+
+Check that a plain terminal sees the app's directories: with the desktop
+screen open, `ls -la /run/minis/display /run/minis/audio` should list
+`wayland-host` and `session.env`, and `pcm` and `audio.env` once sound is
+set up.
+
+## 3a. A terminal next to the desktop
+
+- Inside the desktop: the foot window that labwc opens at start (or the
+  menu's Terminal, or Ctrl+Alt+T with a keyboard).
+- The app's terminal: the toolbar's terminal button (or "Open terminal"
+  under Start desktop). The desktop is now a separate window in Recents, so
+  you can put the two side by side with split screen; if your launcher does
+  not split on its own, a hint says how.
+- [ ] Terminal button with the screen already split: the terminal opens in the other half
+- [ ] Terminal button from full screen: terminal opens (in split or on top); Recents shows the desktop as its own window
+- [ ] In split screen, the desktop keeps drawing while you type in the terminal, and resizes when you move the divider
+- [ ] Back from the desktop returns to the app
 
 ## 4. What to try
 

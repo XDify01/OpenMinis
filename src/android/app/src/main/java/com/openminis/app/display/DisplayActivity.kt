@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Choreographer
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.openminis.app.MainActivity
 import com.openminis.app.R
 import com.openminis.app.ui.theme.MinisTheme
 import kotlinx.coroutines.delay
@@ -68,8 +72,12 @@ import kotlinx.coroutines.launch
 /**
  * The Linux desktop screen: a fullscreen SurfaceView showing the nested
  * guest compositor, with a small overlay for the keyboard, touch mode,
- * settings and stop. The session itself (host server, guest compositor)
- * outlives this Activity.
+ * settings, the app's terminal and stop. The session itself (host server,
+ * guest compositor) outlives this Activity.
+ *
+ * It runs in a task of its own (taskAffinity in the manifest), so it can sit
+ * beside the app's terminal in split screen; it keeps drawing while visible
+ * but not focused (visibility follows onStart/onStop, not onResume/onPause).
  */
 class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographer.FrameCallback {
 
@@ -146,6 +154,14 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
         WaylandHost.keyboardFocus(0, hasFocus)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (surfaceReady) {
+            WaylandHost.setVisible(0, true)
+            startVsync()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         surfaceView.requestFocus()
@@ -153,16 +169,35 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
         getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(this)?.let {
             if (it.isNotEmpty()) WaylandHost.setHostClipboard(it.toString())
         }
-        if (surfaceReady) {
-            WaylandHost.setVisible(0, true)
-            startVsync()
-        }
     }
 
-    override fun onPause() {
+    // Not onPause: in split screen the desktop stays on screen while the
+    // other app has focus, and should keep drawing.
+    override fun onStop() {
         WaylandHost.setVisible(0, false)
         stopVsync()
-        super.onPause()
+        super.onStop()
+    }
+
+    /**
+     * The app's terminal beside the desktop: in the other half when the
+     * screen is already split (or the launcher splits it for an adjacent
+     * launch), otherwise on top, with a hint on how to split.
+     */
+    private fun openTerminal() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("minis://open_terminal"), this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        val wasSplit = isInMultiWindowMode
+        runCatching { startActivity(intent) }
+            .onFailure { Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show(); return }
+        if (!wasSplit) {
+            lifecycleScope.launch {
+                delay(800)
+                if (!isInMultiWindowMode) {
+                    Toast.makeText(applicationContext, R.string.display_terminal_split_hint, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -263,6 +298,9 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                         Button(onClick = { startSession() }, modifier = Modifier.padding(top = 12.dp)) {
                             Text(stringResource(R.string.display_action_start))
                         }
+                        TextButton(onClick = { openTerminal() }) {
+                            Text(stringResource(R.string.display_action_terminal), color = Color.White)
+                        }
                     }
                 }
             }
@@ -286,6 +324,9 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                             stringResource(if (touchMode == TouchMode.DIRECT) R.string.display_touch_direct else R.string.display_touch_trackpad),
                             tint = if (touchMode == TouchMode.TRACKPAD) MaterialTheme.colorScheme.primary else Color.White,
                         )
+                    }
+                    IconButton(onClick = { openTerminal() }) {
+                        Icon(Icons.Filled.Terminal, stringResource(R.string.display_action_terminal), tint = Color.White)
                     }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Filled.Settings, stringResource(R.string.display_settings_title), tint = Color.White)
