@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="minis_display_helper_v1">
+  <copyright>
+    Copyright 2026 OpenMinis contributors
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+  </copyright>
+
+  <description summary="side channel between the Android host and the guest helper">
+    The nested guest compositor forwards pointer, keyboard and touch, but not
+    the clipboard, text input or output scale. minis-display-helper runs as a
+    client of the guest compositor and of the host at the same time, and
+    carries those across with this interface.
+  </description>
+
+  <interface name="minis_display_helper_v1" version="1">
+    <request name="destroy" type="destructor"/>
+
+    <request name="text_input_state">
+      <description summary="a guest text field gained or lost focus">
+        enabled is 1 when a text-input-v3 client is active in the guest; the
+        host shows or hides the Android soft keyboard accordingly. purpose
+        and hint are the zwp_text_input_v3 content type values.
+      </description>
+      <arg name="enabled" type="uint"/>
+      <arg name="purpose" type="uint"/>
+      <arg name="hint" type="uint"/>
+    </request>
+
+    <request name="cursor_rectangle">
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="guest_clipboard">
+      <description summary="the guest selection changed">
+        The helper writes the guest selection in mime_type to the write end
+        of a pipe and passes the read end here. The host reads it to EOF and
+        puts it on the Android clipboard.
+      </description>
+      <arg name="mime_type" type="string"/>
+      <arg name="fd" type="fd"/>
+    </request>
+
+    <event name="commit_string">
+      <arg name="text" type="string"/>
+    </event>
+
+    <event name="preedit_string">
+      <arg name="text" type="string"/>
+      <arg name="cursor_begin" type="int"/>
+      <arg name="cursor_end" type="int"/>
+    </event>
+
+    <event name="delete_surrounding_text">
+      <arg name="before_length" type="uint"/>
+      <arg name="after_length" type="uint"/>
+    </event>
+
+    <event name="host_clipboard">
+      <description summary="the Android clipboard changed">
+        The read end of a pipe that yields the new Android clipboard content
+        in mime_type. The helper offers it to the guest as the selection.
+      </description>
+      <arg name="mime_type" type="string"/>
+      <arg name="fd" type="fd"/>
+    </event>
+
+    <event name="output_scale">
+      <description summary="scale the guest output should use, in 1/120 units"/>
+      <arg name="scale_120" type="uint"/>
+    </event>
+  </interface>
+</protocol>
