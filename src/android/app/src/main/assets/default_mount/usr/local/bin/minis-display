@@ -324,21 +324,32 @@ try_vk_way() {
 # addr2line when it is there (binutils). Return addresses point just past
 # the call, so they are looked up one byte earlier.
 symbolize_crash() {
-    local from=$1 line path off ret
+    local from=$1 line path off ret fn
     command -v addr2line >/dev/null 2>&1 || {
         echo "crashtrace: (install binutils for function names: pacman -S binutils)" >>"$VKCHECK_LOG"
         return 0
     }
-    tail -n +"$((from + 1))" "$VKCHECK_LOG" | grep -E '^crashtrace: (pc|return address|frame [0-9]+) 0x[0-9a-f]+ = /.* \+ 0x[0-9a-f]+$' |
+    tail -n +"$((from + 1))" "$VKCHECK_LOG" |
+        grep -E '^crashtrace: (pc|return address \(lr\)|frame [0-9]+) 0x[0-9a-f]+ = /.* \+ 0x[0-9a-f]+$' |
         while IFS= read -r line; do
-            path=${line#* = }
-            path=${path% + 0x*}
+            path=$(guest_path "$(printf '%s' "${line#* = }" | sed 's/ + 0x[0-9a-f]*$//')") || continue
             off=${line##* + }
-            [ -r "$path" ] || continue
             case "$line" in crashtrace:\ pc\ *) ret=0 ;; *) ret=1 ;; esac
-            printf 'crashtrace:   %s -> %s\n' "${line#crashtrace: }" \
-                "$(addr2line -f -C -e "$path" "$(printf '0x%x' $((off - ret)))" 2>/dev/null | head -1)"
+            fn=$(addr2line -f -C -e "$path" "$(printf '0x%x' $((off - ret)))" 2>/dev/null | head -1)
+            printf 'crashtrace:   %s -> %s\n' "${line#crashtrace: }" "${fn:-?}"
         done >>"$VKCHECK_LOG"
+}
+
+# /proc/self/maps in the sandbox shows Android's paths
+# (/data/data/<app>/files/<rootfs>/usr/lib/...); finds the same file inside
+# the sandbox by dropping leading folders until the rest exists.
+guest_path() {
+    local p=$1
+    while [ -n "$p" ]; do
+        [ -f "$p" ] && { printf '%s\n' "$p"; return 0; }
+        case "$p" in /*/*) p=/${p#/*/} ;; *) return 1 ;; esac
+    done
+    return 1
 }
 
 need_desktop() {

@@ -158,6 +158,12 @@ object WaylandHost {
     fun reloadKeymap() = withHandle { nativeReloadKeymap(it) }
     fun dumpStats() = withHandle { nativeDumpStats(it) }
 
+    /** Frame counters per screen, one line each; empty when the host is not running. */
+    fun statsText(): String {
+        val h = handle
+        return if (h != 0L) nativeStatsText(h) ?: "" else ""
+    }
+
     /** Spike S6: how this phone's gralloc lays out hardware buffers. */
     fun hostChecks(): String =
         if (libraryLoaded) runCatching { nativeHostChecks() }.getOrNull() ?: "(no result)" else "native library missing"
@@ -232,6 +238,7 @@ object WaylandHost {
     private external fun nativeSetHostClipboard(handle: Long, text: String)
     private external fun nativeReloadKeymap(handle: Long)
     private external fun nativeDumpStats(handle: Long)
+    private external fun nativeStatsText(handle: Long): String?
 
     @JvmStatic private external fun nativeHostChecks(): String?
 }

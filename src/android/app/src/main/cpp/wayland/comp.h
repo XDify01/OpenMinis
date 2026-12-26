@@ -163,12 +163,19 @@ struct wlh_slot {
 	uint64_t vsync_seq;
 	/* presentation stats */
 	uint64_t frames_presented, frames_copied, frames_zero_copy, frames_dropped;
+	/* times the picture moved between the zero-copy layer and the copy
+	 * window; a steady climb means the two alternate (flicker) */
+	uint64_t path_switches;
+	int last_path; /* 0 none yet, 1 zero copy, 2 copy */
 	/* damage history for the copy path: buffers in the window have
 	 * unknown age, so copy the union of the last few damages */
 	struct wlh_rect damage_hist[WLH_DAMAGE_HISTORY];
 	int damage_idx;
 	int full_copies_left;
 };
+
+/* One line per slot that has a window: frame counters, for minis-display-ctl stats. */
+size_t wlh_comp_stats_text(const struct wlh_comp *comp, char *buf, size_t size);
 
 /* Logical size we configure the toplevel with. */
 void wlh_slot_logical_size(const struct wlh_slot *slot, int32_t *w, int32_t *h);
