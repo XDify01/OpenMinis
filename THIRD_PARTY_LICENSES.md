@@ -47,6 +47,8 @@ Transitive packages (pinned in `Package.resolved`), all **Apache-2.0**, maintain
 | [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (backdrop), Kyant | AGSL shaders at `65ab177`, ported and modified in `ui/chat/ChatGlassShaders.kt`; not a Gradle dependency | **Apache-2.0** |
 | [Material Symbols](https://github.com/google/material-design-icons) (Rounded, weight 300), Google | Path data of the menu glyphs, copied into `ui/components/MenuSymbols.kt`; not a Gradle dependency | **Apache-2.0** |
 | ACRA (acra-core) | 5.12.0 | **Apache-2.0** |
+| [Termux](https://github.com/termux/termux-app) terminal-emulator | v0.118.3 (JitPack `com.github.termux.termux-app:terminal-emulator`) | **Apache-2.0**. The terminal emulator behind the sandbox terminal and the agent terminals. Based on [Terminal Emulator for Android](https://github.com/jackpal/Android-Terminal-Emulator) (Apache-2.0); the rest of the Termux app is GPL-3.0 and not used |
+| [Termux](https://github.com/termux/termux-app) terminal-view | v0.118.3 (commit `5b657c6a`), copied into `src/android/app/src/main/java/com/termux/view/` with its two text-selection handle drawables (`res/drawable/termux_text_select_handle_*.xml`); not a Gradle dependency | **Apache-2.0** (text in `src/android/app/src/main/java/com/termux/LICENSE-2.0.txt`). Modified: the view draws a `TerminalViewSession` the app implements over its own PTY instead of Termux's `TerminalSession`, Copy / Paste use the platform labels, the "More" selection item is removed. Each changed file says what changed |
 | Shizuku API + provider (dev.rikka.shizuku) | 13.1.5 | **MIT** |
 | RealTimeCutVADLibraryForAndroid (helloooideeeeea) | 1.0.5 | **MIT** — bundles ONNX Runtime (**MIT**) and WebRTC audio processing (**BSD-3-Clause**) |
 

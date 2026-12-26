@@ -27,8 +27,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * arrow keys, Tab completion, and interactive programs (vi, top, gh auth login)
  * identically to iSH on iOS.
  *
- * Output is delivered as raw bytes through [outputBytes]; a TerminalEmulator
- * should consume these and parse ANSI sequences.
+ * Output is delivered as raw bytes through [outputBytes]; Termux's
+ * TerminalEmulator consumes them (ui.terminal.termux.ScreenTerminalSession for
+ * the terminal screen, HeadlessTerminal for the agent terminals).
  */
 class TerminalSession internal constructor(
     private val context: Context,
@@ -150,7 +151,7 @@ class TerminalSession internal constructor(
     private val _state = MutableStateFlow(State.IDLE)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** Raw PTY output bytes (not sanitized — feed directly into TerminalEmulator). */
+    /** Raw PTY output bytes (not sanitized — feed directly into the terminal emulator). */
     private val _outputBytes = MutableSharedFlow<ByteArray>(
         extraBufferCapacity = 64,
         onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
@@ -451,11 +452,11 @@ class TerminalSession internal constructor(
      *  - Large pastes: chunked into ≤2048-byte writes and yielded between chunks
      *    so the PTY's input buffer has time to drain and bytes aren't dropped.
      *
-     * Ctrl sequences, arrow keys, and function keys come through TerminalInputView
-     * (hardware keys / accessory bar) as already-translated byte arrays via
-     * [sendRawBytes]. They deliberately do NOT go through [sendText] — that
-     * mirrors the iOS split where insertText handles printable text and
-     * pressesBegan handles function/arrow keys.
+     * Ctrl sequences, arrow keys, and function keys come from Termux's
+     * TerminalView (hardware keys, soft keyboard) and the accessory bar as
+     * already-translated byte arrays via [sendRawBytes]. They deliberately do
+     * NOT go through [sendText] — that mirrors the iOS split where insertText
+     * handles printable text and pressesBegan handles function/arrow keys.
      */
     fun sendText(text: String) {
         if (text.isEmpty()) return

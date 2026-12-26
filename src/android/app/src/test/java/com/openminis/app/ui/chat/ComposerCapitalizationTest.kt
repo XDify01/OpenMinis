@@ -50,18 +50,15 @@ class ComposerCapitalizationTest {
         val search = ProductionSources.read("ui/chat/search/ChatSearchBar.kt")
         assertTrue(search.contains("keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),"))
         assertFalse(search.contains("KeyboardCapitalization"))
-        // [FIX-261130-04] FIX-261128-03 moved the terminal's input type into
-        // TerminalInputAttrs; check the value both the view and its
-        // InputConnection use, not the line it used to sit on.
-        val terminal = ProductionSources.read("ui/terminal/canvas/TerminalInputView.kt")
-        assertTrue(terminal.contains("inputType = TerminalInputAttrs.INPUT_TYPE"))
-        assertTrue(terminal.contains("outAttrs.inputType = TerminalInputAttrs.INPUT_TYPE"))
-        assertFalse(terminal.contains("TYPE_TEXT_FLAG_CAP_"))
-        val type = com.openminis.app.ui.terminal.canvas.TerminalInputAttrs.INPUT_TYPE
-        assertTrue("no suggestions", type and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
-        val caps = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
-            android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        assertEquals("never capitalises", 0, type and caps)
+        // The terminal is Termux's TerminalView: with the terminal selected and
+        // char-based input not enforced it asks the keyboard for TYPE_NULL,
+        // which has no capitalisation (and no suggestions) at all.
+        val client = ProductionSources.read("ui/terminal/termux/MinisTerminalViewClient.kt")
+        assertTrue(client.contains("override fun isTerminalViewSelected() = true"))
+        assertTrue(client.contains("override fun shouldEnforceCharBasedInput() = false"))
+        val view = java.io.File(ProductionSources.mainRoot(), "../../termux/view/TerminalView.java").readText()
+        assertTrue(view.contains("outAttrs.inputType = InputType.TYPE_NULL;"))
+        assertFalse(view.contains("TYPE_TEXT_FLAG_CAP_"))
     }
 
     @Test fun `the voice transcript editor already capitalised sentences`() {

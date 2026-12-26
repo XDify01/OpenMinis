@@ -3,8 +3,9 @@ package com.openminis.app.sandbox.terminals
 
 import android.content.Context
 import com.openminis.app.sandbox.TerminalSession
-import com.openminis.app.ui.terminal.emulator.TerminalBuffer
-import com.openminis.app.ui.terminal.emulator.TerminalEmulator
+import com.openminis.app.ui.terminal.termux.HeadlessTerminal
+import com.openminis.app.ui.terminal.termux.TerminalText
+import com.termux.terminal.TerminalEmulator
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -25,10 +26,11 @@ import kotlinx.coroutines.launch
  * views of what the program printed:
  *  - a [TerminalTranscript]: the scroll stream with a read cursor, so `read`
  *    returns what is new since the last read;
- *  - a [TerminalEmulator] (the app's own, from the terminal screen): the
- *    actual screen and scrollback, so `snapshot` - and `read` while a
- *    full-screen program owns the alternate screen - shows what a person
- *    would see instead of a stream of cursor movements.
+ *  - a Termux [TerminalEmulator] (the same one the terminal screen draws,
+ *    here without a view, see [HeadlessTerminal]): the actual screen and
+ *    scrollback, so `snapshot` - and `read` while a full-screen program owns
+ *    the alternate screen - shows what a person would see instead of a
+ *    stream of cursor movements.
  *
  * Limits: [MAX_PER_SESSION] live terminals per session, [MAX_TOTAL] in the
  * app; an open past the limit is refused with the list to close from, rather
@@ -121,8 +123,20 @@ object AgentTerminals {
         val command: String?,
     ) {
         val transcript = TerminalTranscript()
-        val emulator = TerminalEmulator(cols, rows)
         val screenLock = Any()
+
+        /** Answers the program asks for (DSR cursor reports, device attributes) go back to the PTY. */
+        val terminal = HeadlessTerminal(
+            cols = cols,
+            rows = rows,
+            transcriptRows = MAX_SCROLLBACK_LINES,
+            onResponse = { bytes -> runCatching { handle.write(bytes) } },
+            // `minis-open` in an agent terminal opens for the chat that owns it.
+            onOpen = { url, float ->
+                com.openminis.app.terminal.MinisOpenUrlBroker.offer(url, key.takeUnless { it == DEFAULT_KEY }, float)
+            },
+        )
+        val emulator: TerminalEmulator get() = terminal.emulator
         @Volatile var lastActivityMs: Long = createdAtMs
         @Volatile var lastOutputMs: Long = 0L
         @Volatile var exitSeenAtMs: Long? = null
@@ -130,7 +144,7 @@ object AgentTerminals {
 
         fun onBytes(bytes: ByteArray, now: Long) {
             transcript.append(bytes)
-            synchronized(screenLock) { emulator.feed(bytes) }
+            synchronized(screenLock) { terminal.feed(bytes) }
             lastOutputMs = now
         }
     }
@@ -177,7 +191,9 @@ object AgentTerminals {
         data class Error(val message: String) : Outcome<Nothing>
     }
 
-    private fun key(sessionId: String) = sessionId.ifBlank { "__default__" }
+    private const val DEFAULT_KEY = "__default__"
+
+    private fun key(sessionId: String) = sessionId.ifBlank { DEFAULT_KEY }
 
     private fun Terminal.info() = Info(
         id = id,
@@ -224,8 +240,6 @@ object AgentTerminals {
             sessions.getOrPut(k) { mutableListOf() }.add(t)
             t
         }
-        // Programs that ask where the cursor is (DSR) get the emulator's answer.
-        terminal.emulator.onResponse = { bytes -> runCatching { terminal.handle.write(bytes) } }
         try {
             terminal.handle.start(fsSessionId.ifBlank { k }, c, r) { bytes -> terminal.onBytes(bytes, clock()) }
         } catch (t: Throwable) {
@@ -288,7 +302,7 @@ object AgentTerminals {
         val now = clock()
         t.refreshExit(now)
         if (t.exitSeenAtMs != null) return Outcome.Error("terminal $id has exited; read its final output, then close it")
-        val appCursor = synchronized(t.screenLock) { t.emulator.applicationCursorKeys }
+        val appCursor = synchronized(t.screenLock) { t.emulator.isCursorKeysApplicationMode }
         val parsedKeys = keys?.let { TerminalKeys.parse(it, appCursor) }
         if (parsedKeys != null && parsedKeys.unknown.isNotEmpty()) {
             return Outcome.Error(
@@ -339,7 +353,7 @@ object AgentTerminals {
             if (now >= deadline) break
             delay(POLL_MS)
         }
-        val alt = synchronized(t.screenLock) { t.emulator.isAlternateActive }
+        val alt = synchronized(t.screenLock) { t.emulator.isAlternateBufferActive }
         val output = t.transcript.readNew(maxChars)
         val screen = if (alt) synchronized(t.screenLock) { screenText(t.emulator) } else null
         if (output.text.isNotEmpty()) t.lastActivityMs = clock()
@@ -361,16 +375,15 @@ object AgentTerminals {
         val want = (scrollbackLines ?: DEFAULT_SCROLLBACK_LINES).coerceIn(0, MAX_SCROLLBACK_LINES)
         return synchronized(t.screenLock) {
             val em = t.emulator
-            val (col, row) = em.cursorPos()
             Outcome.Ok(
                 Snapshot(
                     info = t.info(),
                     screen = screenText(em),
-                    scrollback = if (want > 0) scrollbackText(em, want) else null,
-                    cursorRow = row,
-                    cursorCol = col,
-                    alternateScreen = em.isAlternateActive,
-                    title = em.title,
+                    scrollback = if (want > 0) scrollbackText(em, want).ifEmpty { null } else null,
+                    cursorRow = em.cursorRow,
+                    cursorCol = em.cursorCol,
+                    alternateScreen = em.isAlternateBufferActive,
+                    title = em.title.orEmpty(),
                 ),
             )
         }
@@ -382,7 +395,7 @@ object AgentTerminals {
         val t = find(sessionId, id) ?: return notFound(id)
         val c = clampCols(cols ?: t.cols)
         val r = clampRows(rows ?: t.rows)
-        synchronized(t.screenLock) { t.emulator.resize(c, r) }
+        synchronized(t.screenLock) { t.terminal.resize(c, r) }
         t.cols = c
         t.rows = r
         t.handle.resize(c, r)
@@ -423,24 +436,14 @@ object AgentTerminals {
     // ------------------------------------------------------------ rendering
 
     /** The active buffer's visible rows, trailing blanks and empty bottom rows dropped. */
-    internal fun screenText(em: TerminalEmulator): String {
-        val rows = em.activeBuffer.grid.map { row ->
-            val sb = StringBuilder()
-            TerminalBuffer.appendRowText(sb, row)
-            sb.toString()
-        }
-        return rows.dropLastWhile { it.isEmpty() }.joinToString("\n")
-    }
+    internal fun screenText(em: TerminalEmulator): String = TerminalText.screenText(em)
 
-    /** The last [lines] lines of the main buffer's scrollback (above the screen). */
-    internal fun scrollbackText(em: TerminalEmulator, lines: Int): String {
-        val history = em.primaryBuffer.scrollback
-        return history.toList().takeLast(lines).joinToString("\n") { row ->
-            val sb = StringBuilder()
-            TerminalBuffer.appendRowText(sb, row)
-            sb.toString()
-        }
-    }
+    /**
+     * The last [lines] lines of scrollback above the screen. Termux keeps
+     * none for the alternate screen, so this is empty while a full-screen
+     * program has it open.
+     */
+    internal fun scrollbackText(em: TerminalEmulator, lines: Int): String = TerminalText.scrollbackText(em, lines)
 
     /** Production [Handle]: the user terminal's [TerminalSession]. */
     private class SessionHandle(context: Context) : Handle {
