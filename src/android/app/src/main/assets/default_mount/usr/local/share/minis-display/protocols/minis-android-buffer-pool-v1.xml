@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="minis_android_buffer_pool_v1">
+  <copyright>
+    Copyright 2026 OpenMinis contributors
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+  </copyright>
+
+  <description summary="buffers allocated by the Android host">
+    The OpenMinis host compositor runs inside an Android app. Android can only
+    show buffers it allocated itself (AHardwareBuffer), so for zero-copy
+    presentation the client asks the host to allocate buffers and renders
+    into them. Each buffer is handed out as dma-buf planes. The client then
+    wraps the planes in a wl_buffer with zwp_linux_dmabuf_v1 exactly as it
+    would for any dma-buf; the host recognises its own buffers by their
+    dma-buf identity and presents them without a copy.
+  </description>
+
+  <interface name="minis_android_buffer_pool_v1" version="1">
+    <description summary="allocator of host buffers"/>
+
+    <enum name="flags" bitfield="true">
+      <entry name="linear" value="1" summary="force a linear (uncompressed) layout"/>
+      <entry name="scanout" value="2" summary="buffer will be presented on screen"/>
+      <entry name="cursor" value="4" summary="small buffer for a cursor plane"/>
+    </enum>
+
+    <enum name="error">
+      <entry name="bad_size" value="0" summary="width or height is zero or too large"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the pool; buffers already created stay valid"/>
+    </request>
+
+    <request name="allocate">
+      <description summary="allocate one buffer">
+        Asks the host for a buffer of the given size and DRM fourcc format.
+        The answer comes as plane events followed by ready, or failed.
+      </description>
+      <arg name="id" type="new_id" interface="minis_android_buffer_v1"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="format" type="uint" summary="DRM fourcc"/>
+      <arg name="flags" type="uint" enum="flags"/>
+    </request>
+
+    <request name="set_acquire_fence">
+      <description summary="fence for the next commit">
+        Attaches a sync_file fence to the next wl_surface.commit of the given
+        surface. The host does not show the buffer before the fence signals.
+        Optional: without it the client must have finished rendering before
+        committing.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="fence" type="fd"/>
+    </request>
+
+    <event name="info">
+      <description summary="host capabilities, sent once after bind"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+      <arg name="flags" type="uint" summary="reserved, 0"/>
+    </event>
+  </interface>
+
+  <interface name="minis_android_buffer_v1" version="1">
+    <description summary="one host-allocated buffer"/>
+
+    <request name="destroy" type="destructor">
+      <description summary="release the client's reference"/>
+    </request>
+
+    <event name="plane">
+      <arg name="fd" type="fd" summary="dma-buf"/>
+      <arg name="plane_idx" type="uint"/>
+      <arg name="offset" type="uint"/>
+      <arg name="stride" type="uint" summary="bytes per row"/>
+      <arg name="modifier_hi" type="uint"/>
+      <arg name="modifier_lo" type="uint"/>
+    </event>
+
+    <event name="ready">
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="format" type="uint" summary="DRM fourcc actually used"/>
+      <arg name="num_planes" type="uint"/>
+    </event>
+
+    <event name="failed">
+      <arg name="reason" type="string"/>
+    </event>
+  </interface>
+</protocol>
