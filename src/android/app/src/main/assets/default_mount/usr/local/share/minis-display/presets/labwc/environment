@@ -1,0 +1,4 @@
+# OpenMinis preset: environment for labwc and everything it starts.
+# The session already sets Wayland, GPU and scale variables; add your own here.
+# Keyboard layout of the desktop (the Android keyboard's layout is separate):
+XKB_DEFAULT_LAYOUT=us

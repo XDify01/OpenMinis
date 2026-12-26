@@ -1,0 +1,13 @@
+{
+    "file_format_version": "1.2.0",
+    "layer": {
+        "name": "VK_LAYER_MINIS_wsi",
+        "type": "GLOBAL",
+        "library_path": "@LIBDIR@/libVkLayer_minis_wsi.so",
+        "api_version": "1.3.0",
+        "implementation_version": "1",
+        "description": "OpenMinis: Wayland swapchains in Android host buffers (client zero copy)",
+        "enable_environment": { "MINIS_VK_WSI": "1" },
+        "disable_environment": { "MINIS_VK_WSI_DISABLE": "1" }
+    }
+}

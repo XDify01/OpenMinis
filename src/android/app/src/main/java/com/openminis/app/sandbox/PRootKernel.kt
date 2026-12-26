@@ -251,6 +251,9 @@ object PRootKernel {
         // can resolve /var/minis/{memory,skills,shared}/... (idempotent).
         registerGlobalBindMounts(context)
 
+        // Linux desktop: the host Wayland socket directory at /run/minis/display.
+        com.openminis.app.display.DisplayMounts.register(context, rootfsManager.rootfsDir)
+
         // Start the native_offload server so the proot extension can reach it
         // over the abstract unix socket. Handlers must have been registered
         // via NativeOffloadServer.register() before this point.

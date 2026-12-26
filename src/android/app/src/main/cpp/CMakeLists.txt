@@ -22,7 +22,28 @@ target_include_directories(jieba_jni PRIVATE
 # rename that never replaces. No dependencies.
 add_library(minis_fsops SHARED fsops.c)
 
+# Host Wayland server for the Linux display (see wayland/server.h). Speaks
+# the Wayland wire protocol itself, so it needs no libwayland/libffi.
+add_library(minis_wayland SHARED
+    wayland/server.c
+    wayland/comp.c
+    wayland/output.c
+    wayland/shm.c
+    wayland/dmabuf.c
+    wayland/pool.c
+    wayland/xdg.c
+    wayland/seat.c
+    wayland/helper.c
+    wayland/platform_android.c
+    wayland/jni_bridge.c
+    wayland/protocol/protocol.c
+)
+target_compile_options(minis_wayland PRIVATE -std=c11 -Wall -Wextra -Wno-unused-parameter -O2)
+
 find_library(log-lib log)
+find_library(android-lib android)
+find_library(nativewindow-lib nativewindow)
 target_link_libraries(pty_bridge ${log-lib})
 target_link_libraries(minis_crash_handler ${log-lib})
 target_link_libraries(jieba_jni ${log-lib})
+target_link_libraries(minis_wayland ${log-lib} ${android-lib} ${nativewindow-lib} dl)

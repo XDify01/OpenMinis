@@ -1,0 +1,4 @@
+# OpenMinis preset: run when labwc starts. One command per line, end
+# long-running ones with &.
+command -v swaybg >/dev/null && swaybg -c '#2b3540' >/dev/null 2>&1 &
+foot >/dev/null 2>&1 &

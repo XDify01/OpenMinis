@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -160,6 +161,19 @@ fun RootfsManagementScreen(
                     icon = Icons.Filled.Folder,
                     iconColor = ROOTFS_BLUE,
                     onClick = onBrowseFiles,
+                    showDivider = false,
+                )
+            }
+
+            // --- Linux desktop (native Wayland display) ---
+            val displayContext = LocalContext.current
+            SettingsSection(header = stringResource(R.string.rootfs_display_section)) {
+                SettingsRow(
+                    title = stringResource(R.string.rootfs_display_open_label),
+                    subtitle = stringResource(R.string.rootfs_display_open_subtitle),
+                    icon = Icons.Filled.DesktopWindows,
+                    iconColor = ROOTFS_BLUE,
+                    onClick = { com.openminis.app.display.DisplayActivity.open(displayContext) },
                     showDivider = false,
                 )
             }
