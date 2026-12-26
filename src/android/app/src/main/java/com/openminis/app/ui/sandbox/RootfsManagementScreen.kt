@@ -178,6 +178,9 @@ fun RootfsManagementScreen(
                 )
             }
 
+            // --- Linux audio (PipeWire bridged to Android audio) ---
+            LinuxAudioSection()
+
             // --- Mirrors ---
             SettingsSection(header = stringResource(R.string.rootfs_mirrors_section)) {
                 MirrorsSectionView(onNavigate = onMirrorCategoryClick)

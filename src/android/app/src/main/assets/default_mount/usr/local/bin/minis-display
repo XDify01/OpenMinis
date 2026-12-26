@@ -173,6 +173,8 @@ cmd_setup() {
     need_packages $VULKAN_PACKAGES || log "Vulkan packages missing: Vulkan checks and the WSI layer stay off"
     build_tools || die "building the helper failed"
     install_presets "$MINIS_DISPLAY_COMPOSITOR"
+    # Sound for the desktop (PipeWire bridged to Android audio); optional.
+    minis-audio setup || log "audio setup failed; the desktop works without sound (retry: minis-audio setup)"
     if [ "$gpu" = 1 ] && ! find_turnip_icd >/dev/null; then
         log "no Turnip driver for KGSL yet: run 'minis-display build-gpu' (long) or install the vulkan-freedreno-kgsl package"
     fi
@@ -226,6 +228,10 @@ client_env() {
     echo "export GDK_BACKEND=wayland,x11"
     echo "export SDL_VIDEODRIVER=wayland"
     echo "export XCURSOR_SIZE=24"
+    # Sound (minis-audio): already in every sandbox process, repeated for a
+    # shell started with a cleared environment.
+    echo "export PIPEWIRE_RUNTIME_DIR=$RUNTIME"
+    echo "export PULSE_SERVER=unix:$RUNTIME/pulse/native"
     gpu_env
     if [ "$MINIS_DISPLAY_CLIENT_ZERO_COPY" = 1 ] && [ -f "$LIBDIR/libVkLayer_minis_wsi.so" ]; then
         # Vulkan apps present through host buffers, past the compositor.
@@ -352,6 +358,11 @@ cmd_run() {
     fi
     echo "$mode" > "$DISPLAY_DIR/mode"
     start_helper
+    # Desktop apps get sound by default: start the sound server (an app-owned
+    # job of its own, so it keeps running for terminals when the desktop stops).
+    if [ -f /var/lib/minis-audio/setup.done ]; then
+        minis-audio-ctl start >/dev/null 2>&1 || log "could not start the sound server (minis-audio start)"
+    fi
     log "desktop running ($mode)"
 
     wait "$COMP_PID"

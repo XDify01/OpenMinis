@@ -41,6 +41,12 @@ if [ -z "${TMPDIR:-}" ] || [ ! -d "$TMPDIR" ] || [ ! -w "$TMPDIR" ]; then
     export TMPDIR=/tmp
 fi
 
+# Sound: the sandbox's PipeWire / PulseAudio sockets (minis-audio). PRootKernel
+# sets both in every process envp; repeated here for a login shell started
+# with a cleared environment.
+export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-/run/minis/xdg}"
+export PULSE_SERVER="${PULSE_SERVER:-unix:/run/minis/xdg/pulse/native}"
+
 # PRoot's link2symlink extension creates .l2s.* sentinel files alongside
 # every hardlinked file. uv's default `hardlink` mode tries to re-link these
 # sentinels when populating site-packages, which PRoot rejects with EPERM.

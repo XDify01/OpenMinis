@@ -254,6 +254,14 @@ object PRootKernel {
         // Linux desktop: the host Wayland socket directory at /run/minis/display.
         com.openminis.app.display.DisplayMounts.register(context, rootfsManager.rootfsDir)
 
+        // Sound: the app's audio socket at /run/minis/audio, and the guest's
+        // PipeWire / PulseAudio sockets for every process (terminals, agents,
+        // the desktop), so apps find the sound server wherever they start.
+        // Mirrored in default_mount/etc/profile.d/minis.sh for login shells.
+        com.openminis.app.audio.AudioMounts.register(context, rootfsManager.rootfsDir)
+        customEnvironment.putIfAbsent("PIPEWIRE_RUNTIME_DIR", com.openminis.app.audio.AudioMounts.GUEST_RUNTIME_DIR)
+        customEnvironment.putIfAbsent("PULSE_SERVER", com.openminis.app.audio.AudioMounts.PULSE_SERVER)
+
         // Start the native_offload server so the proot extension can reach it
         // over the abstract unix socket. Handlers must have been registered
         // via NativeOffloadServer.register() before this point.
@@ -286,6 +294,9 @@ object PRootKernel {
 
         isBooted = true
         if (caSync != null && caSync.needsGuestUpdate) launchGuestCaUpdate(context, caSync.hash)
+        // Sound server: listen for the guest bridge, and start PipeWire when
+        // it is installed and the user wants it with the sandbox.
+        com.openminis.app.audio.AudioSession.autostart(context, rootfsManager.rootfsDir)
         Log.i(TAG, "PRoot kernel booted " +
             "rootfs=${rootfsManager.rootfsDir.absolutePath} " +
             "nativeLibDir=$nativeLibDir " +
