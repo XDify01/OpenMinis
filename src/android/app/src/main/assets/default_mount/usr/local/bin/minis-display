@@ -1,0 +1,484 @@
+#!/bin/bash
+# minis-display — the Linux desktop of OpenMinis, guest side.
+#
+# Auto-installed by MinisApp (assets/default_mount), rewritten on every boot.
+#
+# The app runs a small Wayland server (the host) whose socket is bound into
+# the sandbox at /run/minis/display/wayland-host. A stock compositor from
+# this rootfs (labwc by default, or sway or Weston) runs nested on it, and
+# apps run in that compositor as on any Linux desktop.
+#
+#   minis-display setup [--gpu]  install the compositor, fonts and build tools,
+#                                and build the guest helpers (once; re-run to update)
+#   minis-display start          start the desktop (the app runs `minis-display run`)
+#   minis-display open           bring up the desktop screen in the app
+#   minis-display stop           stop the desktop
+#   minis-display status         state as JSON
+#   minis-display logs           recent output of the desktop session
+#   minis-display env            print exports to run an app from a terminal:
+#                                  eval "$(minis-display env)"; foot &
+#   minis-display test           run the spike checks (S1-S7) and write a report
+#   minis-display keymap [LAYOUT [VARIANT]]
+#                                set the keyboard layout of the host (default us)
+#   minis-display build-gpu      build Turnip (Vulkan for Adreno on KGSL) from
+#                                source into /opt/minis-turnip (long; see docs)
+#   minis-display run            the session itself (used by the app)
+#
+# Files: /run/minis/display/session.env holds the app's settings for the
+# session (written by the app), /var/log/minis-display/ the logs, and
+# /run/minis/display/test-report.txt the last test report (the app can read
+# that directory too).
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+set -u
+
+DISPLAY_DIR=/run/minis/display
+HOST_SOCKET=$DISPLAY_DIR/wayland-host
+SHARE=/usr/local/share/minis-display
+LIBDIR=/usr/local/lib/minis-display
+STATE=/var/lib/minis-display
+BUILD_DIR=/var/cache/minis-display/build
+LOG_DIR=/var/log/minis-display
+RUNTIME=/run/minis/xdg
+TURNIP_PREFIX=/opt/minis-turnip
+
+log() { printf 'minis-display: %s\n' "$*" >&2; }
+die() { log "$*"; exit 1; }
+
+load_session_env() {
+    MINIS_DISPLAY_COMPOSITOR=labwc
+    MINIS_DISPLAY_SCALE=1
+    MINIS_DISPLAY_OUTPUTS=1
+    MINIS_DISPLAY_GPU=1
+    MINIS_DISPLAY_ZERO_COPY=1
+    MINIS_DISPLAY_CLIENT_ZERO_COPY=0
+    MINIS_DISPLAY_DEBUG=0
+    if [ -r "$DISPLAY_DIR/session.env" ]; then
+        # Only KEY=VALUE lines of known keys: the file is written by the app,
+        # but sourcing arbitrary text would be a bad habit.
+        while IFS='=' read -r key value; do
+            case "$key" in
+                MINIS_DISPLAY_COMPOSITOR|MINIS_DISPLAY_SCALE|MINIS_DISPLAY_OUTPUTS|MINIS_DISPLAY_GPU|\
+                MINIS_DISPLAY_ZERO_COPY|MINIS_DISPLAY_CLIENT_ZERO_COPY|MINIS_DISPLAY_DEBUG)
+                    case "$value" in *[!A-Za-z0-9._-]*) continue ;; esac
+                    printf -v "$key" '%s' "$value" ;;
+            esac
+        done < "$DISPLAY_DIR/session.env"
+    fi
+    export MINIS_DISPLAY_COMPOSITOR MINIS_DISPLAY_SCALE MINIS_DISPLAY_OUTPUTS MINIS_DISPLAY_GPU \
+        MINIS_DISPLAY_ZERO_COPY MINIS_DISPLAY_CLIENT_ZERO_COPY MINIS_DISPLAY_DEBUG
+}
+
+# ---------------------------------------------------------------- packages
+
+compositor_packages() {
+    case "$1" in
+        sway) echo "sway swaybg" ;;
+        weston) echo "weston" ;;
+        *) echo "labwc swaybg" ;;
+    esac
+}
+
+BASE_PACKAGES="foot ttf-dejavu xorg-xwayland xkeyboard-config libxkbcommon wl-clipboard"
+BUILD_PACKAGES="gcc make pkgconf wayland wayland-protocols"
+SHIM_PACKAGES="wlroots0.20 mesa libglvnd"
+VULKAN_PACKAGES="vulkan-headers vulkan-icd-loader vulkan-tools"
+
+need_packages() {
+    local missing=() p
+    for p in "$@"; do
+        pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p")
+    done
+    [ ${#missing[@]} -eq 0 ] && return 0
+    log "installing: ${missing[*]}"
+    pacman -S --needed --noconfirm "${missing[@]}"
+}
+
+sources_stamp() {
+    (cd "$SHARE" && find . -type f \( -name '*.c' -o -name '*.h' -o -name '*.xml' -o -name '*.in' -o -name Makefile \) \
+        -exec md5sum {} + 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+}
+
+build_tools() {
+    local stamp
+    stamp=$(sources_stamp)
+    if [ -f "$STATE/tools.stamp" ] && [ "$(cat "$STATE/tools.stamp")" = "$stamp" ] &&
+        [ -x /usr/local/bin/minis-display-helper ]; then
+        return 0
+    fi
+    log "building the guest tools"
+    rm -rf "$BUILD_DIR"
+    mkdir -p "$BUILD_DIR" "$STATE"
+    cp -r "$SHARE"/. "$BUILD_DIR"/
+    # Each part on its own, so a missing Vulkan or wlroots only skips that part.
+    local t ok=1
+    for t in helper shim layer spikes; do
+        if make -C "$BUILD_DIR" "$t" >"$LOG_DIR/build-$t.log" 2>&1; then
+            log "  built $t"
+        else
+            log "  could not build $t (see $LOG_DIR/build-$t.log)"
+            [ "$t" = helper ] && ok=0
+        fi
+    done
+    make -C "$BUILD_DIR" install >"$LOG_DIR/build-install.log" 2>&1 || ok=0
+    if [ "$ok" = 1 ]; then
+        echo "$stamp" > "$STATE/tools.stamp"
+    else
+        return 1
+    fi
+}
+
+install_presets() {
+    local comp=$1 home=${HOME:-/root}
+    case "$comp" in
+        labwc)
+            if [ ! -e "$home/.config/labwc/rc.xml" ]; then
+                mkdir -p "$home/.config/labwc"
+                cp -n "$SHARE/presets/labwc/"* "$home/.config/labwc/"
+                log "installed the labwc preset in ~/.config/labwc"
+            fi ;;
+        sway)
+            if [ ! -e "$home/.config/sway/config" ]; then
+                mkdir -p "$home/.config/sway"
+                cp -n "$SHARE/presets/sway/config" "$home/.config/sway/config"
+                log "installed the sway preset in ~/.config/sway"
+            fi ;;
+        weston)
+            if [ ! -e "$home/.config/weston.ini" ]; then
+                mkdir -p "$home/.config"
+                cp -n "$SHARE/presets/weston/weston.ini" "$home/.config/weston.ini"
+                log "installed the Weston preset in ~/.config/weston.ini"
+            fi ;;
+    esac
+}
+
+cmd_setup() {
+    local gpu=0
+    for a in "$@"; do
+        case "$a" in
+            --gpu) gpu=1 ;;
+            *) die "setup: unknown option $a" ;;
+        esac
+    done
+    load_session_env
+    mkdir -p "$LOG_DIR" "$STATE"
+    # shellcheck disable=SC2046
+    need_packages $(compositor_packages "$MINIS_DISPLAY_COMPOSITOR") $BASE_PACKAGES $BUILD_PACKAGES || \
+        die "package install failed"
+    # Optional parts: failures here only disable zero copy / Vulkan.
+    # shellcheck disable=SC2086
+    need_packages $SHIM_PACKAGES || log "wlroots/mesa missing: zero-copy compositor output stays off"
+    # shellcheck disable=SC2086
+    need_packages $VULKAN_PACKAGES || log "Vulkan packages missing: Vulkan checks and the WSI layer stay off"
+    build_tools || die "building the helper failed"
+    install_presets "$MINIS_DISPLAY_COMPOSITOR"
+    if [ "$gpu" = 1 ] && ! find_turnip_icd >/dev/null; then
+        log "no Turnip driver for KGSL yet: run 'minis-display build-gpu' (long) or install the vulkan-freedreno-kgsl package"
+    fi
+    date +%s > "$STATE/setup.done"
+    log "setup done"
+}
+
+# ---------------------------------------------------------------- GPU
+
+find_turnip_icd() {
+    local f
+    for f in /usr/share/vulkan/icd.d/freedreno_kgsl_icd.*.json \
+             "$TURNIP_PREFIX"/share/vulkan/icd.d/freedreno_icd.*.json; do
+        [ -f "$f" ] && { echo "$f"; return 0; }
+    done
+    return 1
+}
+
+gpu_env() {
+    # Prints exports for GPU (or software) rendering of guest apps.
+    local icd
+    if [ "$MINIS_DISPLAY_GPU" = 1 ] && icd=$(find_turnip_icd) && [ -e /dev/kgsl-3d0 ]; then
+        echo "export VK_DRIVER_FILES=$icd"
+        echo "export VK_ICD_FILENAMES=$icd"
+        # OpenGL through Zink on top of Turnip.
+        echo "export MESA_LOADER_DRIVER_OVERRIDE=zink"
+        echo "export GALLIUM_DRIVER=zink"
+        echo "export MINIS_GPU=turnip"
+    else
+        echo "export LIBGL_ALWAYS_SOFTWARE=1"
+        echo "export MINIS_GPU=software"
+    fi
+}
+
+cmd_build_gpu() {
+    exec "$SHARE/packaging/build-turnip.sh" --prefix "$TURNIP_PREFIX" "$@"
+}
+
+# ---------------------------------------------------------------- session
+
+guest_socket_name() { echo "wayland-1"; }
+
+client_env() {
+    # What apps inside the desktop see (inherited from the compositor).
+    echo "export XDG_RUNTIME_DIR=$RUNTIME"
+    echo "export WAYLAND_DISPLAY=$(guest_socket_name)"
+    echo "export XDG_SESSION_TYPE=wayland"
+    echo "export XDG_CURRENT_DESKTOP=$MINIS_DISPLAY_COMPOSITOR"
+    echo "export MOZ_ENABLE_WAYLAND=1"
+    echo "export QT_QPA_PLATFORM=wayland\\;xcb"
+    echo "export GDK_BACKEND=wayland,x11"
+    echo "export SDL_VIDEODRIVER=wayland"
+    echo "export XCURSOR_SIZE=24"
+    gpu_env
+    if [ "$MINIS_DISPLAY_CLIENT_ZERO_COPY" = 1 ] && [ -f "$LIBDIR/libVkLayer_minis_wsi.so" ]; then
+        # Vulkan apps present through host buffers, past the compositor.
+        echo "export MINIS_VK_WSI=1"
+        echo "export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET"
+    fi
+}
+
+cmd_env() {
+    load_session_env
+    client_env
+}
+
+wait_for_socket() {
+    local path=$1 pid=$2
+    for _ in $(seq 1 200); do
+        [ -S "$path" ] && return 0
+        kill -0 "$pid" 2>/dev/null || return 1
+        sleep 0.1
+    done
+    return 1
+}
+
+COMP_PID=
+HELPER_PID=
+
+cleanup() {
+    [ -n "$HELPER_PID" ] && kill "$HELPER_PID" 2>/dev/null
+    [ -n "$COMP_PID" ] && kill "$COMP_PID" 2>/dev/null
+    wait 2>/dev/null
+    exit 0
+}
+
+# Starts the compositor in the background; mode is "zero-copy" or "shm".
+start_compositor() {
+    local mode=$1 comp=$MINIS_DISPLAY_COMPOSITOR
+    local -a cmd
+    (
+        export XDG_RUNTIME_DIR=$RUNTIME
+        export WAYLAND_DISPLAY=$HOST_SOCKET
+        export XDG_SESSION_TYPE=wayland
+        eval "$(client_env | grep -v -e '^export WAYLAND_DISPLAY=' -e '^export XDG_RUNTIME_DIR=')"
+        export WLR_BACKENDS=wayland
+        export WLR_WL_OUTPUTS=$MINIS_DISPLAY_OUTPUTS
+        export WLR_NO_HARDWARE_CURSORS=1
+        export WLR_LIBINPUT_NO_DEVICES=1
+        if [ "$mode" = zero-copy ]; then
+            export LD_PRELOAD=$LIBDIR/libminis-wlshim.so${LD_PRELOAD:+:$LD_PRELOAD}
+            export MINIS_WLSHIM=1
+            # No WLR_RENDERER: the shim makes the GLES2 renderer itself, and
+            # if that fails wlroots picks pixman on its own.
+            unset WLR_RENDERER
+        else
+            export WLR_RENDERER=pixman
+        fi
+        case "$comp" in
+            sway) cmd=(sway) ; [ "$MINIS_DISPLAY_DEBUG" = 1 ] && cmd+=(-d) ;;
+            weston) cmd=(weston --backend=wayland --fullscreen --renderer=pixman --socket="$(guest_socket_name)") ;;
+            *) cmd=(labwc) ; [ "$MINIS_DISPLAY_DEBUG" = 1 ] && cmd+=(-d) ;;
+        esac
+        exec "${cmd[@]}"
+    ) >>"$LOG_DIR/compositor.log" 2>&1 &
+    COMP_PID=$!
+}
+
+start_helper() {
+    [ -x /usr/local/bin/minis-display-helper ] || { log "no minis-display-helper: run 'minis-display setup'"; return; }
+    (
+        export XDG_RUNTIME_DIR=$RUNTIME
+        WAYLAND_DISPLAY=wayland-1; export WAYLAND_DISPLAY
+        export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET
+        exec /usr/local/bin/minis-display-helper
+    ) >>"$LOG_DIR/helper.log" 2>&1 &
+    HELPER_PID=$!
+}
+
+cmd_run() {
+    load_session_env
+    mkdir -p "$LOG_DIR" "$RUNTIME"
+    chmod 700 "$RUNTIME"
+    [ -S "$HOST_SOCKET" ] || die "the host socket $HOST_SOCKET is missing: start the desktop from the app"
+    if [ ! -f "$STATE/setup.done" ] || ! command -v "$MINIS_DISPLAY_COMPOSITOR" >/dev/null 2>&1; then
+        log "first start: running setup"
+        cmd_setup || exit 1
+    else
+        build_tools || log "rebuilding the guest tools failed; using the installed ones"
+    fi
+    install_presets "$MINIS_DISPLAY_COMPOSITOR"
+    rm -f "$RUNTIME/$(guest_socket_name)" "$RUNTIME/$(guest_socket_name).lock"
+
+    trap cleanup TERM INT HUP
+
+    local mode=shm
+    if [ "$MINIS_DISPLAY_ZERO_COPY" = 1 ] && [ "$MINIS_DISPLAY_GPU" = 1 ] && [ "$MINIS_DISPLAY_COMPOSITOR" != weston ] &&
+        [ -f "$LIBDIR/libminis-wlshim.so" ] && find_turnip_icd >/dev/null; then
+        mode=zero-copy
+    fi
+    if [ -f "$STATE/zero-copy.failed" ] && [ "$mode" = zero-copy ]; then
+        log "zero copy failed on an earlier start; using shared memory (delete $STATE/zero-copy.failed to retry)"
+        mode=shm
+    fi
+    log "starting $MINIS_DISPLAY_COMPOSITOR ($mode, scale $MINIS_DISPLAY_SCALE, $MINIS_DISPLAY_OUTPUTS output(s))"
+    echo "=== $(date) $MINIS_DISPLAY_COMPOSITOR $mode" >>"$LOG_DIR/compositor.log"
+    local started
+    started=$(date +%s)
+    start_compositor "$mode"
+
+    if ! wait_for_socket "$RUNTIME/$(guest_socket_name)" "$COMP_PID"; then
+        wait "$COMP_PID" 2>/dev/null
+        local code=$?
+        if [ "$mode" = zero-copy ]; then
+            log "the compositor did not start with zero copy (exit $code); retrying with shared memory"
+            date +%s > "$STATE/zero-copy.failed"
+            mode=shm
+            start_compositor "$mode"
+            wait_for_socket "$RUNTIME/$(guest_socket_name)" "$COMP_PID" || {
+                tail -n 30 "$LOG_DIR/compositor.log" >&2
+                die "the compositor did not start; log above"
+            }
+        else
+            tail -n 30 "$LOG_DIR/compositor.log" >&2
+            die "the compositor did not start (exit $code); log above"
+        fi
+    fi
+    echo "$mode" > "$DISPLAY_DIR/mode"
+    start_helper
+    log "desktop running ($mode)"
+
+    wait "$COMP_PID"
+    local code=$?
+    COMP_PID=
+    [ -n "$HELPER_PID" ] && kill "$HELPER_PID" 2>/dev/null
+    # A zero-copy compositor that dies within a minute is treated like a
+    # failed start, so the next start uses shared memory.
+    if [ "$mode" = zero-copy ] && [ "$code" -ne 0 ] && [ $(( $(date +%s) - started )) -lt 60 ]; then
+        date +%s > "$STATE/zero-copy.failed"
+        log "the compositor crashed soon after a zero-copy start; the next start uses shared memory"
+    fi
+    log "compositor exited ($code)"
+    exit "$code"
+}
+
+# ---------------------------------------------------------------- keymap
+
+cmd_keymap() {
+    local layout=${1:-us} variant=${2:-}
+    command -v xkbcli >/dev/null 2>&1 || need_packages libxkbcommon || die "xkbcli missing"
+    local args=(--layout "$layout")
+    [ -n "$variant" ] && args+=(--variant "$variant")
+    xkbcli compile-keymap "${args[@]}" > "$DISPLAY_DIR/keymap.xkb.tmp" || die "unknown layout $layout $variant"
+    mv "$DISPLAY_DIR/keymap.xkb.tmp" "$DISPLAY_DIR/keymap.xkb"
+    minis-display-ctl keymap
+}
+
+# ---------------------------------------------------------------- tests
+
+cmd_test() {
+    load_session_env
+    mkdir -p "$LOG_DIR"
+    local report=$DISPLAY_DIR/test-report.txt
+    {
+        echo "# minis-display test, $(date)"
+        echo "# $(uname -a)"
+        echo "# compositor $MINIS_DISPLAY_COMPOSITOR gpu $MINIS_DISPLAY_GPU zero_copy $MINIS_DISPLAY_ZERO_COPY"
+        echo "# kgsl device: $(ls -l /dev/kgsl-3d0 2>&1)"
+        echo "# turnip icd: $(find_turnip_icd || echo none)"
+    } > "$report"
+
+    if [ ! -S "$HOST_SOCKET" ]; then
+        minis-display-ctl host >/dev/null
+        sleep 1
+    fi
+    [ -S "$HOST_SOCKET" ] || die "the host server is not running; open the desktop screen in the app first"
+    if ! command -v minis-spike-shm >/dev/null 2>&1; then
+        log "the spike programs are not built: run 'minis-display setup' first"
+        exit 1
+    fi
+    log "keep the desktop screen open and visible during the test (frames only advance while it shows)"
+    minis-display-ctl open >/dev/null 2>&1
+
+    run_spike() {
+        local name=$1
+        shift
+        echo "## $name: $*" >> "$report"
+        "$@" 2>&1 | tee -a "$report"
+    }
+
+    # S1 Vulkan in the guest
+    if command -v minis-spike-vk >/dev/null 2>&1; then
+        ( eval "$(gpu_env)"; run_spike S1 minis-spike-vk --info )
+    else
+        echo "VERDICT S1 SKIP minis-spike-vk not built (vulkan-headers/vulkan-icd-loader missing?)" | tee -a "$report"
+    fi
+    # S3/S4 socket, fd passing, frame loop against the host
+    ( export XDG_RUNTIME_DIR=$RUNTIME WAYLAND_DISPLAY=$HOST_SOCKET; run_spike S3-S4 minis-spike-shm --seconds 5 )
+    # S2/S5 host buffers into Vulkan, fences
+    if command -v minis-spike-vk >/dev/null 2>&1; then
+        ( eval "$(gpu_env)"; export XDG_RUNTIME_DIR=$RUNTIME WAYLAND_DISPLAY=$HOST_SOCKET
+          run_spike S2-S5 minis-spike-vk --frames 180
+          run_spike S2-cpu minis-spike-vk --frames 60 --cpu )
+    fi
+    # S6 is the gralloc layout dump, run from the app: Display settings > Run buffer checks.
+    echo "VERDICT S6 SKIP run it in the app: desktop screen > settings > Run buffer checks (result in the Android log, tag MinisWayland)" | tee -a "$report"
+    # S7 labwc nested with pixman: a nested frame loop through the compositor
+    if command -v labwc >/dev/null 2>&1; then
+        local sock=wayland-spike
+        rm -f "$RUNTIME/$sock" "$RUNTIME/$sock.lock"
+        mkdir -p "$RUNTIME"
+        chmod 700 "$RUNTIME"
+        ( export XDG_RUNTIME_DIR=$RUNTIME WAYLAND_DISPLAY=$HOST_SOCKET WLR_BACKENDS=wayland WLR_RENDERER=pixman \
+              WLR_NO_HARDWARE_CURSORS=1 WLR_LIBINPUT_NO_DEVICES=1
+          exec labwc -C /nonexistent-config-dir ) >"$LOG_DIR/test-labwc.log" 2>&1 &
+        local lpid=$!
+        local found=
+        for _ in $(seq 1 100); do
+            for s in "$RUNTIME"/wayland-*; do
+                [ -S "$s" ] && [ "$(basename "$s")" != "$(guest_socket_name)" ] && found=$(basename "$s")
+            done
+            [ -n "$found" ] && break
+            sleep 0.1
+        done
+        if [ -n "$found" ]; then
+            echo "## S7: minis-spike-shm through labwc (pixman) nested on the host" >> "$report"
+            ( export XDG_RUNTIME_DIR=$RUNTIME WAYLAND_DISPLAY=$found; minis-spike-shm --seconds 4 --roundtrips 50 ) 2>&1 |
+                sed -e 's/^VERDICT S3 /VERDICT S7-socket /' -e 's/^VERDICT S4 /VERDICT S7 /' | tee -a "$report"
+        else
+            echo "VERDICT S7 FAIL labwc did not start nested (see $LOG_DIR/test-labwc.log)" | tee -a "$report"
+        fi
+        kill "$lpid" 2>/dev/null
+        wait "$lpid" 2>/dev/null
+        [ -n "$found" ] && rm -f "$RUNTIME/$found" "$RUNTIME/$found.lock"
+    else
+        echo "VERDICT S7 SKIP labwc not installed (minis-display setup)" | tee -a "$report"
+    fi
+    minis-display-ctl stats >/dev/null 2>&1
+    echo
+    echo "Summary:"
+    grep '^VERDICT' "$report"
+    log "report written to $report (also in the app's files/display directory)"
+}
+
+# ---------------------------------------------------------------- main
+
+sub=${1:-status}
+[ $# -gt 0 ] && shift
+case "$sub" in
+    setup) cmd_setup "$@" ;;
+    run) cmd_run "$@" ;;
+    env) cmd_env ;;
+    test) cmd_test "$@" ;;
+    keymap) cmd_keymap "$@" ;;
+    build-gpu) cmd_build_gpu "$@" ;;
+    status|start|stop|open|logs|stats) exec minis-display-ctl "$sub" "$@" ;;
+    -h|--help|help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command '$sub' (minis-display help)" ;;
+esac
