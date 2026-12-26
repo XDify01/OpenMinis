@@ -321,7 +321,12 @@ try_vk_way() {
 
 need_desktop() {
     load_session_env
-    [ -S "$RUNTIME/$(guest_socket_name)" ] || die "the desktop is not running: start it first (Linux desktop screen, Start desktop)"
+    if [ ! -S "$RUNTIME/$(guest_socket_name)" ]; then
+        if minis-display-ctl status 2>/dev/null | grep -q '"session": "running"'; then
+            die "the desktop runs, but its Wayland socket is not in $RUNTIME: run this in a terminal inside the desktop (foot), or restart the desktop"
+        fi
+        die "the desktop is not running: start it first (Linux desktop screen, Start desktop)"
+    fi
     command -v vkcube >/dev/null 2>&1 || need_packages vulkan-tools || die "vkcube is missing (pacman -S vulkan-tools)"
     mkdir -p "$LOG_DIR"
     VKCHECK_LOG=$LOG_DIR/vkcheck.log
@@ -395,7 +400,50 @@ cmd_build_gpu() {
 
 # ---------------------------------------------------------------- session
 
-guest_socket_name() { echo "wayland-1"; }
+# The desktop's own Wayland socket in $RUNTIME. The compositor picks the
+# first free wayland-N itself, so `run` records the one it made; a shell
+# inside the desktop also has it as WAYLAND_DISPLAY.
+SOCKET_FILE=$RUNTIME/.minis-desktop-socket
+guest_socket_name() {
+    local s=
+    [ -r "$SOCKET_FILE" ] && s=$(head -c 64 "$SOCKET_FILE" | tr -cd 'A-Za-z0-9._-')
+    if [ -n "$s" ] && [ -S "$RUNTIME/$s" ]; then
+        echo "$s"
+        return
+    fi
+    case "${WAYLAND_DISPLAY:-}" in
+        "" | /*) ;;
+        *) if [ -S "$RUNTIME/$WAYLAND_DISPLAY" ]; then echo "$WAYLAND_DISPLAY"; return; fi ;;
+    esac
+    echo "wayland-1"
+}
+
+# A wayland-N name nobody holds, for a compositor that takes a name (Weston).
+free_socket_name() {
+    local n
+    for n in 1 2 3 4 5 6 7 8 9; do
+        [ -e "$RUNTIME/wayland-$n" ] || [ -e "$RUNTIME/wayland-$n.lock" ] || { echo "wayland-$n"; return; }
+    done
+    echo "wayland-minis"
+}
+
+# Waits for the socket the compositor just made (newer than $1); records it.
+# Gives up when the compositor exits, or after 20 s, when it is stopped.
+wait_for_compositor_socket() {
+    local stamp=$1 pid=$2 s
+    for _ in $(seq 1 200); do
+        s=$(find "$RUNTIME" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' -type s -newer "$stamp" 2>/dev/null | head -1)
+        if [ -n "$s" ]; then
+            basename "$s" > "$SOCKET_FILE"
+            return 0
+        fi
+        kill -0 "$pid" 2>/dev/null || return 1
+        sleep 0.1
+    done
+    log "the compositor made no Wayland socket in $RUNTIME within 20 s; stopping it"
+    kill "$pid" 2>/dev/null
+    return 1
+}
 
 client_env() {
     # What apps inside the desktop see (inherited from the compositor).
@@ -469,7 +517,7 @@ start_compositor() {
         fi
         case "$comp" in
             sway) cmd=(sway) ; [ "$MINIS_DISPLAY_DEBUG" = 1 ] && cmd+=(-d) ;;
-            weston) cmd=(weston --backend=wayland --fullscreen --renderer=pixman --socket="$(guest_socket_name)") ;;
+            weston) cmd=(weston --backend=wayland --fullscreen --renderer=pixman --socket="$(free_socket_name)") ;;
             *) cmd=(labwc) ; [ "$MINIS_DISPLAY_DEBUG" = 1 ] && cmd+=(-d) ;;
         esac
         exec "${cmd[@]}"
@@ -481,7 +529,7 @@ start_helper() {
     [ -x /usr/local/bin/minis-display-helper ] || { log "no minis-display-helper: run 'minis-display setup'"; return; }
     (
         export XDG_RUNTIME_DIR=$RUNTIME
-        WAYLAND_DISPLAY=wayland-1; export WAYLAND_DISPLAY
+        WAYLAND_DISPLAY=$(guest_socket_name); export WAYLAND_DISPLAY
         export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET
         exec /usr/local/bin/minis-display-helper
     ) >>"$LOG_DIR/helper.log" 2>&1 &
@@ -525,7 +573,7 @@ cmd_run() {
         build_tools || log "rebuilding the guest tools failed; using the installed ones"
     fi
     install_presets "$MINIS_DISPLAY_COMPOSITOR"
-    rm -f "$RUNTIME/$(guest_socket_name)" "$RUNTIME/$(guest_socket_name).lock"
+    rm -f "$SOCKET_FILE"
 
     trap cleanup TERM INT HUP
 
@@ -545,18 +593,20 @@ cmd_run() {
     fi
     log "starting $MINIS_DISPLAY_COMPOSITOR ($mode, scale $MINIS_DISPLAY_SCALE, $MINIS_DISPLAY_OUTPUTS output(s))"
     echo "=== $(date) $MINIS_DISPLAY_COMPOSITOR $mode" >>"$LOG_DIR/compositor.log"
-    local started
+    local started stamp=$RUNTIME/.minis-desktop-start
     started=$(date +%s)
+    touch "$stamp"
     start_compositor "$mode"
 
-    if ! wait_for_socket "$RUNTIME/$(guest_socket_name)" "$COMP_PID"; then
+    if ! wait_for_compositor_socket "$stamp" "$COMP_PID"; then
         wait "$COMP_PID" 2>/dev/null
         local code=$?
         if [ "$mode" = zero-copy ]; then
             log "the compositor did not start with zero copy (exit $code); retrying with shared memory"
             mode=shm
+            touch "$stamp"
             start_compositor "$mode"
-            if ! wait_for_socket "$RUNTIME/$(guest_socket_name)" "$COMP_PID"; then
+            if ! wait_for_compositor_socket "$stamp" "$COMP_PID"; then
                 wait "$COMP_PID" 2>/dev/null
                 code=$?
                 # Both ways failed, so zero copy is not to blame: no marker.
@@ -577,7 +627,7 @@ cmd_run() {
     if [ -f /var/lib/minis-audio/setup.done ]; then
         minis-audio-ctl start >/dev/null 2>&1 || log "could not start the sound server (minis-audio start)"
     fi
-    log "desktop running ($mode)"
+    log "desktop running ($mode) on $RUNTIME/$(guest_socket_name)"
 
     wait "$COMP_PID"
     local code=$?
