@@ -588,6 +588,12 @@ dependencies {
     // note in `ndk`; we ship arm64-v8a only.
     implementation("com.github.helloooideeeeea:RealTimeCutVADLibraryForAndroid:1.0.5@aar")
 
+    // The terminal: Termux's terminal emulator (Apache-2.0), from JitPack.
+    // Its terminal-view is not a dependency: a copy with one change (it draws
+    // a session the app feeds from its own PTY) lives under
+    // src/main/java/com/termux/view; keep its version in step with this one.
+    implementation("com.github.termux.termux-app:terminal-emulator:v0.118.3")
+
     // rclone, via its official gomobile binding, for backup destinations
     // (SMB / WebDAV / SFTP / S3 / FTP). Build it with
     // `deps/build_rclone_android.sh` — the .aar is a build artifact under

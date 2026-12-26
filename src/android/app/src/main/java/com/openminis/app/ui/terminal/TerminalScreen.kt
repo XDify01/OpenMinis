@@ -41,10 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
@@ -53,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +64,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.sandbox.TerminalSession
 import com.openminis.app.terminal.MinisOpenUrlBroker
-import com.openminis.app.ui.terminal.canvas.TerminalNativeViewCompose
-import com.openminis.app.ui.terminal.canvas.TerminalInputView
-import com.openminis.app.ui.terminal.canvas.rememberTerminalInputController
-import com.openminis.app.ui.terminal.emulator.TerminalEmulator
-import kotlinx.coroutines.launch
+import com.openminis.app.ui.terminal.termux.MinisTerminalView
+import com.openminis.app.ui.terminal.termux.MinisTerminalViewClient
+import com.openminis.app.ui.terminal.termux.ScreenTerminalSession
+import com.openminis.app.ui.terminal.termux.TerminalText
+import com.termux.terminal.KeyHandler
+import com.termux.terminal.TerminalEmulator
+import android.view.KeyEvent
 
 // iOS-matched palette
 private val TerminalBg = Color(0xFF000000)
@@ -95,36 +93,63 @@ fun TerminalScreen(
      */
     sessionId: String? = null,
 ) {
-    val emulator = remember { TerminalEmulator() }
     val context = LocalContext.current
-    val inputController = rememberTerminalInputController()
-    val scope = rememberCoroutineScope()
     var ctrlActive by remember { mutableStateOf(false) }
+    var keyboardFocused by remember { mutableStateOf(false) }
+    var fontSizeSp by remember { mutableStateOf(DEFAULT_FONT_SP) }
+    // The shell starts once the view knows its size in cells, so it boots at
+    // the right size instead of 80x24 and a resize.
+    var sized by remember { mutableStateOf(false) }
 
-    // Pipe PTY output → emulator.
-    LaunchedEffect(terminalSession) {
-        terminalSession.outputBytes.collect { bytes ->
-            emulator.feed(bytes)
-        }
+    // Termux's emulator + view on top of the app's own PTY session: output
+    // goes in through feed(), keys and the emulator's replies come back here.
+    val viewSession = remember(terminalSession) {
+        ScreenTerminalSession(
+            context = context,
+            toPty = { bytes -> terminalSession.sendRawBytes(bytes) },
+            onSized = { cols, rows ->
+                terminalSession.setWindowSize(cols, rows)
+                sized = true
+            },
+        )
+    }
+    val viewClient = remember {
+        MinisTerminalViewClient(
+            context = context,
+            consumeCtrl = {
+                val on = ctrlActive
+                if (on) ctrlActive = false
+                on
+            },
+            onFontSizeChange = { delta ->
+                fontSizeSp = (fontSizeSp + delta).coerceIn(MIN_FONT_SP, MAX_FONT_SP)
+            },
+        )
     }
 
-    // Wire emulator responses (DSR etc.) back to the PTY.
-    DisposableEffect(terminalSession, emulator) {
-        emulator.onResponse = { data -> terminalSession.sendRawBytes(data) }
-        onDispose { emulator.onResponse = null }
+    // Pipe PTY output → emulator. Collected on the main thread, where the view
+    // draws; subscribed before the shell starts so the first prompt is not lost.
+    LaunchedEffect(terminalSession) {
+        terminalSession.outputBytes.collect { bytes -> viewSession.feed(bytes) }
     }
 
     // Clear emulator when session clearOutput() ticks.
     val clearVersion by terminalSession.clearVersion.collectAsStateEffect()
     LaunchedEffect(clearVersion) {
-        if (clearVersion > 0) {
-            emulator.feed("\u001Bc".toByteArray())   // RIS — full reset
-        }
+        if (clearVersion > 0) viewSession.clearScreen()
     }
 
-    // Start session + optional initCommand.
-    LaunchedEffect(Unit) {
-        if (!terminalSession.isRunning) terminalSession.start(sessionId = sessionId)
+    // Start session + optional initCommand, once the view is sized.
+    LaunchedEffect(sized) {
+        if (!sized) return@LaunchedEffect
+        if (!terminalSession.isRunning) {
+            val em = viewSession.currentEmulator
+            terminalSession.start(
+                sessionId = sessionId,
+                initialCols = em?.mColumns ?: TerminalSession.DEFAULT_COLS,
+                initialRows = em?.mRows ?: TerminalSession.DEFAULT_ROWS,
+            )
+        }
         if (!initCommand.isNullOrBlank()) {
             // Pre-fill at the prompt without newline so the user can review.
             kotlinx.coroutines.delay(500)
@@ -132,35 +157,22 @@ fun TerminalScreen(
         }
     }
 
-    // T-android-terminal-keyboard-3a8f5e0b: Do NOT auto-focus the hidden input
-    // EditText on open. Previously a 20-tick retry loop here force-popped the
-    // IME on entry (matching iOS becomeFirstResponder), but on Android that
-    // caused two issues: (1) keyboard pops up unsolicited when the user just
-    // wants to read terminal output, (2) the back gesture's first press hides
-    // the IME, then the still-living retry loop (or a focus-restore on next
-    // composition) re-pops it, requiring a second back press to actually
-    // leave the screen. Android convention for read-eval shells is to let the
-    // user tap the canvas (handled below via `onTap = { requestFocus() }`) or
-    // the keyboard-toggle button in the accessory bar to deliberately invoke
-    // the IME — that single user action handles both opening the keyboard
-    // and (via the toggle) closing it, and a single back press now exits.
+    // T-android-terminal-keyboard-3a8f5e0b: Do NOT auto-focus the terminal on
+    // open. Force-popping the IME on entry put the keyboard over output the
+    // user only wanted to read, and fought the back gesture (the first press
+    // hid the IME, a focus restore re-popped it). The user taps the terminal,
+    // or the keyboard toggle in the accessory bar, to type.
 
     // [T-android-terminal-enter-keeps-focus] ...but DO auto-focus when a
-    // hardware keyboard is attached.
-    //
-    // Every objection in the note above is about the soft IME: it pops up
-    // unsolicited over the output, and it fights the back gesture. With a
-    // physical keyboard there is no IME to pop — focus is invisible — so the
-    // only thing auto-focus changes is that the keys the user presses arrive
-    // somewhere. Without it, opening the terminal and typing does nothing at
-    // all, with no on-screen hint as to why.
+    // hardware keyboard is attached: there is no IME to pop, and without focus
+    // the keys the user presses go nowhere.
     // [T-android-hwkeyboard-virtual-false-positive] Same rule as the chat
     // composer — see HardwareKeyboard. Configuration.keyboard alone also
     // counts virtual HID keyboards (scrcpy --uhid), which would auto-focus the
-    // terminal input on a touch-only phone.
+    // terminal on a touch-only phone.
     val hasHardwareKeyboard = com.openminis.app.ui.components.rememberHasHardwareKeyboard()
     LaunchedEffect(hasHardwareKeyboard) {
-        if (hasHardwareKeyboard) inputController.requestFocus()
+        if (hasHardwareKeyboard) viewClient.view?.requestFocus()
     }
 
     DisposableEffect(Unit) {
@@ -175,12 +187,13 @@ fun TerminalScreen(
         onDispose { MinisOpenUrlBroker.setTerminalVisible(false) }
     }
 
-    // OSC 1337 MinisOpenURL emitted by `/usr/local/bin/minis-open` is parsed
-    // by TerminalEmulator and forwarded to MinisOpenUrlBroker. From the
-    // standalone terminal we only route web schemes (http(s)/about) into an
-    // in-app WebView preview; minis://-style chat resources need ChatScreen's
-    // resolver and aren't reachable here, so we still consume them to avoid
-    // leaking a stale pendingUrl back to chat on next attach.
+    // OSC 1337 MinisOpenURL emitted by `/usr/local/bin/minis-open` is picked
+    // out of the PTY stream by ScreenTerminalSession and forwarded to
+    // MinisOpenUrlBroker. From the standalone terminal we only route web
+    // schemes (http(s)/about) into an in-app WebView preview; minis://-style
+    // chat resources need ChatScreen's resolver and aren't reachable here, so
+    // we still consume them to avoid leaking a stale pendingUrl back to chat
+    // on next attach.
     var previewUrl by remember { mutableStateOf<String?>(null) }
     val pendingUrl by MinisOpenUrlBroker.pendingUrl.collectAsStateEffect()
     LaunchedEffect(pendingUrl) {
@@ -191,19 +204,24 @@ fun TerminalScreen(
         MinisOpenUrlBroker.consume()
     }
 
-    // T290: Layered layout — top bar fixed, canvas fills middle, accessory
-    // bar pinned to bottom and lifted above the IME via Modifier.imePadding().
-    //
-    // Pre-T290 this was an off-window Popup + manually-tracked IME height
-    // built around a Pixel/Gboard PAN-mode quirk. That misfired on pixel6
-    // (bar still under the keyboard). With windowSoftInputMode=adjustResize
-    // already set in the manifest, edge-to-edge enabled, and modern Pixel
-    // builds reporting WindowInsets.ime correctly, a plain in-window Box +
-    // imePadding does the right thing without any custom tracking.
+    // T290: Layered layout — top bar fixed, terminal fills middle, accessory
+    // bar pinned to bottom and lifted above the IME via Modifier.imePadding()
+    // (windowSoftInputMode=adjustResize + edge-to-edge report the IME inset).
     val accessoryBarHeightDp = 40.dp
 
+    /** Bytes from the accessory bar, as if typed. */
+    fun sendKeys(bytes: ByteArray) = terminalSession.sendRawBytes(bytes)
+
+    /** A key the emulator encodes itself (arrows follow the cursor-key mode a program set). */
+    fun sendKeyCode(keyCode: Int) {
+        val em = viewSession.currentEmulator ?: return
+        val code = KeyHandler.getCode(keyCode, 0, em.isCursorKeysApplicationMode, em.isKeypadApplicationMode)
+            ?: return
+        terminalSession.sendRawBytes(code.toByteArray(Charsets.UTF_8))
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(TerminalBg)) {
-        // Main content: top bar + canvas. imePadding() lifts the canvas
+        // Main content: top bar + terminal. imePadding() lifts the terminal
         // above the keyboard so it's never covered.
         Column(
             modifier = Modifier
@@ -213,38 +231,13 @@ fun TerminalScreen(
                 .padding(bottom = accessoryBarHeightDp),
         ) {
             Spacer(modifier = Modifier.height(52.dp))
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // T194 part-2: native Android View backing gives us long-press
-                // selection + ActionMode + ClipboardManager copy. The old
-                // TerminalCanvasView is left in the package as a Compose-only
-                // fallback if anything regresses with the View interop path.
-                TerminalNativeViewCompose(
-                    emulator = emulator,
-                    onResize = { cols, rows ->
-                        emulator.resize(cols, rows)
-                        terminalSession.setWindowSize(cols, rows)
-                    },
-                    onTap = { inputController.requestFocus() },
-                )
-                TerminalInputView(
-                    onInput = { bytes ->
-                        // Any user input snaps back to live tail so typing is visible.
-                        emulator.scrollOffset = 0
-                        if (ctrlActive && bytes.size == 1) {
-                            val ch = bytes[0].toInt().toChar().uppercaseChar()
-                            if (ch in 'A'..'Z') {
-                                terminalSession.sendRawBytes(byteArrayOf((ch - 'A' + 1).toByte()))
-                                ctrlActive = false
-                                return@TerminalInputView
-                            }
-                        }
-                        terminalSession.sendRawBytes(bytes)
-                    },
-                    applicationCursorKeys = emulator.applicationCursorKeys,
-                    controller = inputController,
-                    modifier = Modifier.size(1.dp),
-                )
-            }
+            MinisTerminalView(
+                session = viewSession,
+                client = viewClient,
+                fontSizeSp = fontSizeSp,
+                onFocusChanged = { keyboardFocused = it },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
         }
 
         // Top bar pinned at top — never moves with IME.
@@ -268,7 +261,7 @@ fun TerminalScreen(
                     // user's next command after the visual clear.
                     terminalSession.sendRawBytes(byteArrayOf(0x15))
                     terminalSession.clearOutput()
-                    emulator.feed("\u001Bc".toByteArray())
+                    viewSession.clearScreen()
                 },
             )
         }
@@ -276,7 +269,7 @@ fun TerminalScreen(
         // T290: accessory bar — anchored to bottom of the parent Box and
         // lifted above the IME via imePadding(). When the keyboard is
         // closed, windowInsetsPadding(navigationBars) keeps it above the
-        // gesture / nav bar. No Popup, no manual IME tracking.
+        // gesture / nav bar.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -286,23 +279,22 @@ fun TerminalScreen(
         ) {
             KeyboardAccessoryBar(
                 ctrlActive = ctrlActive,
-                keyboardVisible = inputController.isFocused,
+                keyboardVisible = keyboardFocused,
                 onCtrlToggle = { ctrlActive = !ctrlActive },
                 onToggleKeyboard = {
-                    if (inputController.isFocused) inputController.clearFocus()
-                    else inputController.requestFocus()
+                    if (keyboardFocused) viewClient.hideKeyboard() else viewClient.showKeyboard()
                 },
-                onCopyAll = { copyAllToClipboard(context, emulator) },
-                onSendRaw = { bytes ->
-                    emulator.scrollOffset = 0
-                    terminalSession.sendRawBytes(bytes)
-                },
+                onCopyAll = { viewSession.currentEmulator?.let { copyAllToClipboard(context, it) } },
+                onSendRaw = ::sendKeys,
                 onArrow = { dir ->
-                    emulator.scrollOffset = 0
-                    val prefix = if (emulator.applicationCursorKeys)
-                        byteArrayOf(0x1B, 'O'.code.toByte())
-                    else byteArrayOf(0x1B, '['.code.toByte())
-                    terminalSession.sendRawBytes(prefix + byteArrayOf(dir.code.toByte()))
+                    sendKeyCode(
+                        when (dir) {
+                            'A' -> KeyEvent.KEYCODE_DPAD_UP
+                            'B' -> KeyEvent.KEYCODE_DPAD_DOWN
+                            'C' -> KeyEvent.KEYCODE_DPAD_RIGHT
+                            else -> KeyEvent.KEYCODE_DPAD_LEFT
+                        },
+                    )
                 },
             )
         }
@@ -315,6 +307,10 @@ fun TerminalScreen(
         }
     }
 }
+
+private const val DEFAULT_FONT_SP = 13
+private const val MIN_FONT_SP = 8
+private const val MAX_FONT_SP = 28
 
 // ── Tiny helper: collectAsState for StateFlow<Int> without pulling all of androidx.lifecycle ──
 @Composable
@@ -390,28 +386,14 @@ private fun CircularIconButton(
 // ─── Copy All (#451) ──────────────────────────────────────────────────────────
 
 /**
- * [#451] The terminal's whole output to the clipboard, with a Toast. Runs on
- * the main thread, which is also where the PTY output is fed, so the buffer
- * is not changing underneath. A clip goes through Binder (about 1 MB a
- * transaction), so a very wide, CJK-heavy history can be refused: that is
- * reported instead of crashing.
+ * [#451] The terminal's whole output (scrollback + screen) to the clipboard,
+ * with a Toast. Runs on the main thread, which is also where the PTY output is
+ * fed, so the buffer is not changing underneath.
  */
 private fun copyAllToClipboard(context: Context, emulator: TerminalEmulator) {
-    val text = emulator.copyableText()
+    val text = TerminalText.copyAll(emulator)
     if (text.isEmpty()) return
-    runCatching {
-        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("Minis Shell", text))
-    }.onSuccess {
-        Toast.makeText(context, R.string.terminal_copied_all, Toast.LENGTH_SHORT).show()
-    }.onFailure {
-        com.openminis.app.logging.AppLogger.error("TerminalScreen", "copy all (${text.length} chars) failed: $it")
-        Toast.makeText(
-            context,
-            context.getString(R.string.image_copy_failed_toast, it.message ?: it.javaClass.simpleName),
-            Toast.LENGTH_SHORT,
-        ).show()
-    }
+    ScreenTerminalSession.copyToClipboard(context, text, R.string.terminal_copied_all)
 }
 
 // ─── Keyboard accessory bar ───────────────────────────────────────────────────

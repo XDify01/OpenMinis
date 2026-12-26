@@ -23,9 +23,9 @@ import com.openminis.app.R
  *  • `JetBrainsMonoFontFamily` — Compose Text, the keyboard-accessory
  *    bar and topbar inside `TerminalScreen`.
  *  • `rememberJetBrainsMonoTypeface()` — `android.graphics.Typeface`
- *    for `TerminalCanvasView`'s low-level Paint, which doesn't go
- *    through Compose. Loaded once via `ResourcesCompat.getFont` and
- *    cached.
+ *    for Termux's `TerminalView`, which paints with its own Paint and
+ *    doesn't go through Compose. Loaded once via
+ *    `ResourcesCompat.getFont` and cached.
  */
 val JetBrainsMonoFontFamily: FontFamily = FontFamily(
     Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
