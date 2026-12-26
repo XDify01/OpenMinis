@@ -79,6 +79,7 @@ writable /dev/shm, which Android does not have, so the app binds one.
 - [ ] Settings: render resolution 75 %, desktop scale, switch to sway, then Weston
 - [ ] Xwayland: `pacman -S xorg-xeyes`, run `xeyes`
 - [ ] With Turnip built: `vkcube` from the desktop menu; `glxgears`/`es2gears` (`pacman -S mesa-utils`)
+- [ ] `minis-display vkcheck` in a terminal inside the desktop (see below)
 - [ ] Zero copy for Vulkan apps on, restart the desktop, run `vkcube` fullscreen
 - [ ] A USB-C monitor (external display setting)
 - [ ] Desktop settings > Run buffer checks (spike S6)
@@ -102,3 +103,32 @@ Prints a summary of `VERDICT` lines and writes `/run/minis/display/test-report.t
 - Android log, tag `MinisWayland`, from a computer: `adb logcat -s MinisWayland:V` while starting the desktop
   (and after `minis-display stats` for frame counters)
 - If zero copy failed once, `/var/lib/minis-display/zero-copy.failed` exists; delete it to try again.
+
+## When a Vulkan app crashes
+
+`minis-display vkcheck`, with the desktop running, runs vkcube for 120
+frames in each way it can present and prints which work:
+
+- `default`: the driver shares its image with the compositor (dma-buf).
+- `linear`: the same without compressed tiling.
+- `sw`: rendering into memory that the CPU copies to the compositor; slower,
+  needs nothing from the compositor's GPU side.
+
+The first way that works is saved in `/var/lib/minis-display/vk-wsi.env`
+(nothing is saved when the default works) and desktop apps use it from the
+next desktop start. The menu's vkcube (`minis-display vkcube`) does the same
+on its own: if vkcube crashes, it retries the `sw` way and keeps it when that
+works. To go back, delete `/var/lib/minis-display/vk-wsi.env`.
+
+Each crash is described in `/var/log/minis-display/vkcheck.log`: the
+signal, the faulting address, the memory it falls in (a line of
+`/proc/self/maps`: a dma-buf, `/dev/kgsl-3d0`, a `/dev/shm` file...) and a
+backtrace. For more detail on one way, run it by hand:
+
+```
+eval "$(minis-display env)"
+MESA_VK_WSI_DEBUG=linear LD_PRELOAD=/usr/local/lib/minis-display/libminis-crashtrace.so vkcube
+TU_DEBUG=startup vkcube           # Turnip's start-up messages
+pacman -S gdb && gdb -batch -ex run -ex bt --args vkcube
+```
+

@@ -19,13 +19,20 @@
 #   minis-display env            print exports to run an app from a terminal:
 #                                  eval "$(minis-display env)"; foot &
 #   minis-display test           run the spike checks (S1-S7) and write a report
+#   minis-display vkcube [ARGS]  run vkcube; if it crashes, retry with the
+#                                CPU-copy way of presenting and remember it
+#   minis-display vkcheck        try vkcube each way Vulkan apps can present,
+#                                report which work and why the others crash
+#                                (log: /var/log/minis-display/vkcheck.log)
 #   minis-display keymap [LAYOUT [VARIANT]]
 #                                set the keyboard layout of the host (default us)
 #   minis-display build-gpu      build Turnip (Vulkan for Adreno on KGSL) from
 #                                source into /opt/minis-turnip (long; see docs)
 #   minis-display run            the session itself (used by the app)
 #
-# Files: /run/minis/display/session.env holds the app's settings for the
+# Files: /var/lib/minis-display/vk-wsi.env, written by vkcheck/vkcube when
+# only a fallback works, sets MESA_VK_WSI_DEBUG for desktop apps.
+# /run/minis/display/session.env holds the app's settings for the
 # session (written by the app), /var/log/minis-display/ the logs (session.log
 # has this script's own messages, compositor.log the compositor's), and
 # /run/minis/display/test-report.txt the last test report (the app can read
@@ -122,7 +129,7 @@ build_tools() {
     cp -r "$SHARE"/. "$BUILD_DIR"/
     # Each part on its own, so a missing Vulkan or wlroots only skips that part.
     local t ok=1
-    for t in helper shim layer spikes; do
+    for t in helper shim layer crashtrace spikes; do
         if make -C "$BUILD_DIR" "$t" >"$LOG_DIR/build-$t.log" 2>&1; then
             log "  built $t"
         else
@@ -153,6 +160,17 @@ update_labwc_preset() {
         sed -i 's|^      <mousebind button="Left" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>$|      <mousebind button="Left" action="Press"><action name="None" /></mousebind>|' "$rc"
         sed -i 's|^    <!-- A tap or a right click on the desktop opens the menu. -->$|    <!-- A right click on the desktop opens the menu (long press with direct touch). -->|' "$rc"
         log "a tap on the desktop no longer opens the menu (~/.config/labwc/rc.xml)"
+    fi
+    local menu
+    menu=$(dirname "$rc")/menu.xml
+    if [ -f "$menu" ] && grep -qF "command=\"sh -c 'command -v vkcube" "$menu"; then
+        # The menu's vkcube now goes through `minis-display vkcube`, which
+        # falls back to another way of presenting when the first one crashes.
+        local line
+        line=$(grep -F 'label="Vulkan test (vkcube)"' "$SHARE/presets/labwc/menu.xml")
+        awk -v new="$line" 'index($0, "command=\"sh -c '"'"'command -v vkcube") { print new; next } { print }' \
+            "$menu" > "$menu.tmp" && mv "$menu.tmp" "$menu"
+        log "the desktop menu's vkcube now falls back when it crashes (~/.config/labwc/menu.xml)"
     fi
 }
 
@@ -236,6 +254,139 @@ gpu_env() {
         echo "export LIBGL_ALWAYS_SOFTWARE=1"
         echo "export MINIS_GPU=software"
     fi
+    vk_wsi_env
+}
+
+# The way of presenting that `vkcheck` / `vkcube` found to work, when the
+# default one crashed: only MESA_VK_WSI_DEBUG with known flags is taken.
+VK_WSI_ENV=$STATE/vk-wsi.env
+vk_wsi_env() {
+    [ -r "$VK_WSI_ENV" ] || return 0
+    local v
+    v=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
+    [ -n "$v" ] && echo "export MESA_VK_WSI_DEBUG=$v"
+    return 0
+}
+
+# ---------------------------------------------------------------- Vulkan checks
+
+# Ways a Vulkan app can present on the desktop, tried in this order. The
+# default lets the driver share its image with the compositor (dma-buf);
+# "linear" does the same without compressed tiling; "sw" renders into memory
+# the CPU copies into shared memory (slower, but it needs nothing from the
+# compositor's GPU side).
+VK_WAYS="default linear sw"
+
+vk_way_env() {
+    case "$1" in
+        default) echo "unset MESA_VK_WSI_DEBUG" ;;
+        *) echo "export MESA_VK_WSI_DEBUG=$1" ;;
+    esac
+}
+
+remember_vk_way() {
+    mkdir -p "$STATE"
+    if [ "$1" = default ]; then
+        rm -f "$VK_WSI_ENV"
+    else
+        echo "MESA_VK_WSI_DEBUG=$1" > "$VK_WSI_ENV"
+    fi
+}
+
+# Runs vkcube one way inside the desktop; returns its exit status (128+N
+# for a signal, 124 when VK_TIMEOUT seconds ran out). Output and any crash
+# report go to $VKCHECK_LOG.
+try_vk_way() {
+    local way=$1
+    shift
+    # the outer braces keep bash's own "Bus error" line off the terminal
+    { (
+        eval "$(client_env)"
+        eval "$(vk_way_env "$way")"
+        if [ -f "$LIBDIR/libminis-crashtrace.so" ]; then
+            export LD_PRELOAD=$LIBDIR/libminis-crashtrace.so${LD_PRELOAD:+:$LD_PRELOAD}
+            export MINIS_CRASHTRACE_LOG=$VKCHECK_LOG
+        fi
+        # vkcube picks X11 when it can; older builds have a Wayland binary of their own
+        local bin=vkcube
+        local -a wsi=()
+        if vkcube --help 2>&1 | grep -q -- '--wsi'; then
+            case " $* " in *" --wsi "*) ;; *) wsi=(--wsi wayland) ;; esac
+        elif command -v vkcube-wayland >/dev/null 2>&1; then
+            bin=vkcube-wayland
+        fi
+        exec timeout "${VK_TIMEOUT:-0}" "$bin" "${wsi[@]}" "$@"
+    ) >>"$VKCHECK_LOG" 2>&1; } 2>/dev/null
+}
+
+need_desktop() {
+    load_session_env
+    [ -S "$RUNTIME/$(guest_socket_name)" ] || die "the desktop is not running: start it first (Linux desktop screen, Start desktop)"
+    command -v vkcube >/dev/null 2>&1 || need_packages vulkan-tools || die "vkcube is missing (pacman -S vulkan-tools)"
+    mkdir -p "$LOG_DIR"
+    VKCHECK_LOG=$LOG_DIR/vkcheck.log
+}
+
+describe_status() {
+    local code=$1
+    case "$code" in
+        0) echo "works" ;;
+        124) echo "still running after 30 s (stopped)" ;;
+        135) echo "crashed: bus error (SIGBUS)" ;;
+        139) echo "crashed: segmentation fault (SIGSEGV)" ;;
+        134) echo "crashed: aborted (SIGABRT)" ;;
+        *) if [ "$code" -gt 128 ]; then echo "crashed: signal $((code - 128))"; else echo "failed (exit $code)"; fi ;;
+    esac
+}
+
+cmd_vkcheck() {
+    need_desktop
+    echo "=== $(date '+%F %T') minis-display vkcheck" >>"$VKCHECK_LOG"
+    {
+        echo "--- vulkaninfo --summary"
+        ( eval "$(client_env)"; vulkaninfo --summary 2>&1 | head -40 )
+    } >>"$VKCHECK_LOG" 2>&1
+    local way code first=""
+    for way in $VK_WAYS; do
+        echo "--- vkcube, $way" >>"$VKCHECK_LOG"
+        VK_TIMEOUT=30 try_vk_way "$way" --c 120
+        code=$?
+        printf '%-8s %s\n' "$way" "$(describe_status "$code")"
+        echo "--- vkcube, $way: $(describe_status "$code")" >>"$VKCHECK_LOG"
+        [ "$code" = 0 ] && [ -z "$first" ] && first=$way
+    done
+    if [ -z "$first" ]; then
+        log "no way of presenting worked; send $VKCHECK_LOG"
+        return 1
+    fi
+    remember_vk_way "$first"
+    if [ "$first" = default ]; then
+        log "the default way works; nothing to change"
+    else
+        log "using '$first' for Vulkan apps from the next desktop start (saved in $VK_WSI_ENV); details in $VKCHECK_LOG"
+    fi
+}
+
+# vkcube as the desktop menu runs it: on a crash, the CPU-copy way.
+cmd_vkcube() {
+    need_desktop
+    local way=default code
+    [ -r "$VK_WSI_ENV" ] && way=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
+    [ -n "$way" ] || way=default
+    echo "=== $(date '+%F %T') minis-display vkcube ($way)" >>"$VKCHECK_LOG"
+    try_vk_way "$way" "$@"
+    code=$?
+    if [ "$code" -gt 128 ] && [ "$way" != sw ]; then
+        log "vkcube $(describe_status "$code") presenting the '$way' way; trying the CPU-copy way (sw)"
+        try_vk_way sw "$@"
+        code=$?
+        if [ "$code" = 0 ] || [ "$code" = 130 ] || [ "$code" = 143 ]; then
+            remember_vk_way sw
+            log "the CPU-copy way works: desktop apps use it from the next desktop start (saved in $VK_WSI_ENV)"
+        fi
+    fi
+    [ "$code" = 0 ] || log "vkcube: $(describe_status "$code"); details in $VKCHECK_LOG"
+    return "$code"
 }
 
 cmd_build_gpu() {
@@ -572,9 +723,11 @@ case "$sub" in
     env) cmd_env ;;
     test) cmd_test "$@" ;;
     keymap) cmd_keymap "$@" ;;
+    vkcheck) cmd_vkcheck "$@" ;;
+    vkcube) cmd_vkcube "$@" ;;
     build-gpu) cmd_build_gpu "$@" ;;
     logs) cmd_logs "$@" ;;
     status|start|stop|open|stats) exec minis-display-ctl "$sub" "$@" ;;
-    -h|--help|help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command '$sub' (minis-display help)" ;;
 esac
