@@ -133,6 +133,8 @@ struct wlh_xdg_surface {
 	char title[128];
 	char app_id[64];
 	int32_t cfg_w, cfg_h;
+	/* configures re-sent because the client kept another size (see comp.c) */
+	int resent_configures;
 };
 
 /* --------------------------------------------------------------- outputs */

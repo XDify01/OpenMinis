@@ -138,6 +138,24 @@ build_tools() {
     fi
 }
 
+# Fixes to the labwc preset, applied to a copy an earlier start installed.
+# Only lines exactly as the preset wrote them are touched.
+update_labwc_preset() {
+    local rc=$1
+    if grep -qx '    <name></name>' "$rc"; then
+        # An empty theme name, which labwc rejects.
+        sed -i '/^    <name><\/name>$/d' "$rc"
+        log "removed the empty theme name from ~/.config/labwc/rc.xml"
+    fi
+    local old='      <mousebind button="Left" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>'
+    if grep -qxF "$old" "$rc"; then
+        # A tap on the desktop opened the menu; now only a right click does.
+        sed -i 's|^      <mousebind button="Left" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>$|      <mousebind button="Left" action="Press"><action name="None" /></mousebind>|' "$rc"
+        sed -i 's|^    <!-- A tap or a right click on the desktop opens the menu. -->$|    <!-- A right click on the desktop opens the menu (long press with direct touch). -->|' "$rc"
+        log "a tap on the desktop no longer opens the menu (~/.config/labwc/rc.xml)"
+    fi
+}
+
 install_presets() {
     local comp=$1 home=${HOME:-/root}
     case "$comp" in
@@ -146,11 +164,8 @@ install_presets() {
                 mkdir -p "$home/.config/labwc"
                 cp -n "$SHARE/presets/labwc/"* "$home/.config/labwc/"
                 log "installed the labwc preset in ~/.config/labwc"
-            elif grep -q 'OpenMinis preset for labwc' "$home/.config/labwc/rc.xml" &&
-                grep -qx '    <name></name>' "$home/.config/labwc/rc.xml"; then
-                # An earlier preset had an empty theme name, which labwc rejects.
-                sed -i '/^    <name><\/name>$/d' "$home/.config/labwc/rc.xml"
-                log "removed the empty theme name from ~/.config/labwc/rc.xml"
+            elif grep -q 'OpenMinis preset for labwc' "$home/.config/labwc/rc.xml"; then
+                update_labwc_preset "$home/.config/labwc/rc.xml"
             fi ;;
         sway)
             if [ ! -e "$home/.config/sway/config" ]; then

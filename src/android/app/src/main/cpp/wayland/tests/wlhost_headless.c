@@ -48,7 +48,7 @@ static void *vsync_thread(void *arg)
 }
 
 /* Commands on stdin, one per line, for scripted input tests:
- *   motion X Y | button CODE 0/1 | axis AXIS VALUE DISCRETE120 | frame
+ *   motion X Y | rel DX DY | button CODE 0/1 | axis AXIS VALUE DISCRETE120 | frame
  *   key EVDEV 0/1 | touch ACTION ID X Y | type TEXT (evdev keys for a-z, space)
  *   commit TEXT | clip TEXT | resize W H | hide | show | stats | dump PATH */
 static const char *dump_path;
@@ -66,6 +66,12 @@ static void *stdin_thread(void *arg)
 			c = wlh_cmd_new(WLH_CMD_POINTER_MOTION);
 			c->d[0] = x;
 			c->d[1] = y;
+			wlh_comp_post(&comp, c);
+			c = wlh_cmd_new(WLH_CMD_POINTER_FRAME);
+		} else if (sscanf(line, "rel %lf %lf", &x, &y) == 2) {
+			c = wlh_cmd_new(WLH_CMD_POINTER_RELATIVE);
+			c->d[0] = c->d[2] = x;
+			c->d[1] = c->d[3] = y;
 			wlh_comp_post(&comp, c);
 			c = wlh_cmd_new(WLH_CMD_POINTER_FRAME);
 		} else if (sscanf(line, "button %d %d", &a, &b) == 2) {
