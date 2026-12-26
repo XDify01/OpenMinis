@@ -111,8 +111,16 @@ frames in each way it can present and prints which work:
 
 - `default`: the driver shares its image with the compositor (dma-buf).
 - `linear`: the same without compressed tiling.
-- `sw`: rendering into memory that the CPU copies to the compositor; slower,
-  needs nothing from the compositor's GPU side.
+- `layer`: OpenMinis' own Vulkan layer (`MINIS_VK_WSI=1`): the swapchain
+  images are Android hardware buffers handed to the compositor as dma-bufs,
+  with no copy and none of Mesa's Wayland present code. Its log lines start
+  with `minis-vk-wsi:` and say whether it took the swapchain.
+- `sw`: Mesa copies each finished frame with the CPU into shared memory for
+  the compositor; the GPU still renders, only the hand-over is slower.
+
+With the KGSL Turnip, Mesa's Wayland code presents through a CPU copy in
+every way; `default` and `linear` crash inside it with Mesa 26.3
+(`wsi_create_buffer_blit_context` / `wsi_create_cpu_linear_image_mem`).
 
 The first way that works is saved in `/var/lib/minis-display/vk-wsi.env`
 (nothing is saved when the default works) and desktop apps use it from the
