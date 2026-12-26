@@ -122,13 +122,25 @@ works. To go back, delete `/var/lib/minis-display/vk-wsi.env`.
 
 Each crash is described in `/var/log/minis-display/vkcheck.log`: the
 signal, the faulting address, the memory it falls in (a line of
-`/proc/self/maps`: a dma-buf, `/dev/kgsl-3d0`, a `/dev/shm` file...) and a
-backtrace. For more detail on one way, run it by hand:
+`/proc/self/maps`: a dma-buf, `/dev/kgsl-3d0`, a `/dev/shm` file...), the
+program counter (`pc`), the return address (`lr`, the function that made
+the bad call) and the frame-pointer chain, each as `library + offset`.
+When `pc` is in no mapping the program jumped through a bad function
+pointer, and the `lr` line names the caller. With binutils installed
+(`pacman -S binutils`) vkcheck adds the function name to each of those
+lines. Turnip built with `build-turnip.sh --debug` also gives the source
+line with `addr2line -f -e /opt/minis-turnip/lib/libvulkan_freedreno.so 0xOFFSET`.
+
+For more detail on one way, run it by hand in foot on the desktop:
 
 ```
 eval "$(minis-display env)"
-MESA_VK_WSI_DEBUG=linear LD_PRELOAD=/usr/local/lib/minis-display/libminis-crashtrace.so vkcube
-TU_DEBUG=startup vkcube           # Turnip's start-up messages
-pacman -S gdb && gdb -batch -ex run -ex bt --args vkcube
+unset MESA_VK_WSI_DEBUG           # the GPU way, not the saved CPU copy
+MESA_VK_WSI_DEBUG=linear LD_PRELOAD=/usr/local/lib/minis-display/libminis-crashtrace.so vkcube --wsi wayland
+TU_DEBUG=startup vkcube --wsi wayland           # Turnip's start-up messages
+WAYLAND_DEBUG=client vkcube --wsi wayland 2>&1 | tail -40   # the last Wayland messages before the crash
+pacman -S --needed gdb && gdb -batch -ex run -ex bt -ex 'info registers pc x30' -ex 'info sharedlibrary' --args vkcube --wsi wayland --c 60
 ```
+
+(An older vkcube without `--wsi` is called `vkcube-wayland`.)
 
