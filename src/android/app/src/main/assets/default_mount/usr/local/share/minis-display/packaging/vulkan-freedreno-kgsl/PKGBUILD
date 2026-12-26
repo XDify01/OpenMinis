@@ -1,0 +1,62 @@
+# OpenMinis: Turnip (Mesa's Vulkan driver for Adreno) built for Android's
+# KGSL kernel driver, as an Arch Linux ARM package that sits beside the
+# system Mesa. Build with makepkg on an aarch64 Arch Linux ARM system (a
+# phone's sandbox as a non-root user, a board, or an aarch64 container).
+#
+# Not published anywhere: build it yourself, or use
+# /usr/local/share/minis-display/packaging/build-turnip.sh on the phone.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later (this file); Mesa is MIT.
+
+pkgname=vulkan-freedreno-kgsl
+pkgver=26.3.3
+pkgrel=1
+pkgdesc="Turnip Vulkan driver for Adreno GPUs on Android's KGSL (OpenMinis)"
+arch=('aarch64')
+url="https://www.mesa3d.org/"
+license=('MIT')
+depends=('libdrm' 'expat' 'zlib' 'zstd' 'wayland' 'libx11' 'libxcb' 'libxshmfence' 'libxrandr' 'vulkan-icd-loader')
+makedepends=('meson' 'ninja' 'python-mako' 'python-packaging' 'python-yaml' 'glslang' 'wayland-protocols'
+             'libxxf86vm' 'xcb-util-keysyms' 'bison' 'flex')
+provides=('vulkan-driver')
+source=("https://archive.mesa3d.org/mesa-${pkgver}.tar.xz")
+# Fill in from the release announcement (or `sha256sum` of a tarball you
+# trust) before building; makepkg -g prints it.
+sha256sums=('SKIP')
+
+build() {
+  arch-meson "mesa-${pkgver}" build \
+    -Db_ndebug=true \
+    -Dvulkan-drivers=freedreno \
+    -Dfreedreno-kmds=kgsl \
+    -Dgallium-drivers= \
+    -Dplatforms=wayland,x11 \
+    -Dopengl=false \
+    -Dglx=disabled \
+    -Degl=disabled \
+    -Dgbm=disabled \
+    -Dgles1=disabled \
+    -Dgles2=disabled \
+    -Dllvm=disabled \
+    -Dvalgrind=disabled \
+    -Dlibunwind=disabled \
+    -Dvulkan-layers= \
+    -Dtools=
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  # Keep only the driver and its ICD file, renamed so they never clash with
+  # the system Mesa's msm build of Turnip.
+  local icd
+  icd=$(ls "$pkgdir"/usr/share/vulkan/icd.d/freedreno_icd.*.json)
+  mv "$pkgdir/usr/lib/libvulkan_freedreno.so" "$pkgdir/usr/lib/libvulkan_freedreno_kgsl.so"
+  sed 's/libvulkan_freedreno\.so/libvulkan_freedreno_kgsl.so/' "$icd" \
+    > "$pkgdir/usr/share/vulkan/icd.d/freedreno_kgsl_icd.${CARCH}.json"
+  rm "$icd"
+  find "$pkgdir/usr" -mindepth 1 -maxdepth 1 ! -name lib ! -name share -exec rm -rf {} +
+  find "$pkgdir/usr/share" -mindepth 1 -maxdepth 1 ! -name vulkan -exec rm -rf {} +
+  find "$pkgdir/usr/lib" -mindepth 1 -maxdepth 1 ! -name 'libvulkan_freedreno_kgsl.so' -exec rm -rf {} +
+  install -Dm644 "mesa-${pkgver}/docs/license.rst" "$pkgdir/usr/share/licenses/$pkgname/license.rst"
+}
