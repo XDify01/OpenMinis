@@ -1,0 +1,363 @@
+#!/bin/bash
+# minis-audio — sound and microphone for the sandbox, guest side.
+#
+# Auto-installed by MinisApp (assets/default_mount), rewritten on every boot.
+#
+# A normal PipeWire setup (pipewire, wireplumber, pipewire-pulse,
+# pipewire-alsa) runs in the sandbox. Its only devices are two nodes of
+# minis-audio-bridge, "Android speaker" and "Android microphone", which
+# stream PCM over /run/minis/audio/pcm to the app, where AAudio plays it on
+# whatever Android routes to (speaker, headphones, Bluetooth) and records
+# the microphone. Apps use PulseAudio, PipeWire, ALSA or JACK as usual.
+#
+#   minis-audio setup      install PipeWire and build the bridge (once; re-run to update)
+#   minis-audio start      start the sound server (the app runs `minis-audio run` as its own job)
+#   minis-audio stop       stop it
+#   minis-audio restart    stop, then start
+#   minis-audio status     state as JSON (app side) and the local processes
+#   minis-audio logs       recent output of the sound server
+#   minis-audio test       play a tone, record 3 s from the microphone, and report
+#   minis-audio mic        ask Android for the microphone permission now
+#   minis-audio env        print the exports apps need (already set in every sandbox process)
+#   minis-audio run        the sound server itself (used by the app)
+#
+# Files: /run/minis/audio/audio.env holds the app's settings (written by the
+# app), /var/log/minis-audio/ the logs of each part, /run/minis/xdg the
+# sockets (pipewire-0, pulse/native).
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+set -u
+
+AUDIO_DIR=/run/minis/audio
+HOST_SOCKET=$AUDIO_DIR/pcm
+SHARE=/usr/local/share/minis-audio
+STATE=/var/lib/minis-audio
+BUILD_DIR=/var/cache/minis-audio/build
+LOG_DIR=/var/log/minis-audio
+RUNTIME=/run/minis/xdg
+PW_CONF_DIR=/etc/pipewire/pipewire.conf.d
+WP_CONF_DIR=/etc/wireplumber/wireplumber.conf.d
+PULSE_CONF_DIR=/etc/pipewire/pipewire-pulse.conf.d
+
+log() { printf 'minis-audio: %s\n' "$*" >&2; }
+die() { log "$*"; exit 1; }
+
+load_audio_env() {
+    MINIS_AUDIO_LATENCY=normal
+    MINIS_AUDIO_MIC=1
+    MINIS_AUDIO_DEBUG=0
+    if [ -r "$AUDIO_DIR/audio.env" ]; then
+        # Only KEY=VALUE lines of known keys (the file is written by the app).
+        while IFS='=' read -r key value; do
+            case "$key" in
+                MINIS_AUDIO_LATENCY|MINIS_AUDIO_MIC|MINIS_AUDIO_DEBUG)
+                    case "$value" in *[!A-Za-z0-9._-]*) continue ;; esac
+                    printf -v "$key" '%s' "$value" ;;
+            esac
+        done < "$AUDIO_DIR/audio.env"
+    fi
+    # Period (quantum) of the graph and the extra microphone buffer, per
+    # latency setting. The app uses the same table for its playback buffer.
+    case "$MINIS_AUDIO_LATENCY" in
+        low) QUANTUM=256; MARGIN_MS=5 ;;
+        safe) QUANTUM=1024; MARGIN_MS=30 ;;
+        *) MINIS_AUDIO_LATENCY=normal; QUANTUM=512; MARGIN_MS=10 ;;
+    esac
+}
+
+# ---------------------------------------------------------------- setup
+
+PACKAGES="pipewire pipewire-pulse pipewire-alsa wireplumber libpulse"
+BUILD_PACKAGES="gcc make pkgconf"
+
+need_packages() {
+    local missing=() p
+    for p in "$@"; do
+        pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p")
+    done
+    [ ${#missing[@]} -eq 0 ] && return 0
+    log "installing: ${missing[*]}"
+    pacman -S --needed --noconfirm "${missing[@]}"
+}
+
+sources_stamp() {
+    (cd "$SHARE" && find . -type f -exec md5sum {} + 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+}
+
+build_bridge() {
+    local stamp
+    stamp=$(sources_stamp)
+    if [ -f "$STATE/build.stamp" ] && [ "$(cat "$STATE/build.stamp")" = "$stamp" ] &&
+        [ -x /usr/local/bin/minis-audio-bridge ] && [ -x /usr/local/bin/minis-audio-tool ]; then
+        return 0
+    fi
+    log "building minis-audio-bridge"
+    mkdir -p "$BUILD_DIR" "$STATE" "$LOG_DIR"
+    rm -rf "${BUILD_DIR:?}/bridge"
+    cp -r "$SHARE/bridge" "$BUILD_DIR/bridge"
+    if make -C "$BUILD_DIR/bridge" all install >"$LOG_DIR/build.log" 2>&1; then
+        echo "$stamp" > "$STATE/build.stamp"
+    else
+        tail -n 20 "$LOG_DIR/build.log" >&2
+        return 1
+    fi
+}
+
+cmd_setup() {
+    mkdir -p "$LOG_DIR" "$STATE"
+    # shellcheck disable=SC2086
+    need_packages $PACKAGES $BUILD_PACKAGES || die "package install failed"
+    build_bridge || die "building the bridge failed (log: $LOG_DIR/build.log)"
+    install_config
+    date +%s > "$STATE/setup.done"
+    log "setup done; start the sound server with 'minis-audio start' (or it starts with the sandbox, see the app's Linux audio settings)"
+}
+
+is_set_up() {
+    [ -f "$STATE/setup.done" ] && command -v pipewire >/dev/null 2>&1 &&
+        command -v wireplumber >/dev/null 2>&1 && command -v pipewire-pulse >/dev/null 2>&1
+}
+
+install_config() {
+    mkdir -p "$PW_CONF_DIR" "$WP_CONF_DIR" "$PULSE_CONF_DIR"
+    cp "$SHARE/pipewire.conf.d/"*.conf "$PW_CONF_DIR/"
+    cp "$SHARE/pipewire-pulse.conf.d/"*.conf "$PULSE_CONF_DIR/"
+    cp "$SHARE/wireplumber.conf.d/"*.conf "$WP_CONF_DIR/"
+    load_audio_env
+    cat > "$PW_CONF_DIR/60-minis-latency.conf" <<EOF
+# Written by minis-audio run from the app's latency setting ($MINIS_AUDIO_LATENCY).
+context.properties = {
+    default.clock.quantum = $QUANTUM
+}
+EOF
+}
+
+# ---------------------------------------------------------------- session
+
+client_env() {
+    echo "export PIPEWIRE_RUNTIME_DIR=$RUNTIME"
+    echo "export PULSE_SERVER=unix:$RUNTIME/pulse/native"
+}
+
+cmd_env() { client_env; }
+
+PW_PID=
+WP_PID=
+PULSE_PID=
+BRIDGE_PID=
+
+stop_all() {
+    local p
+    for p in $BRIDGE_PID $PULSE_PID $WP_PID $PW_PID; do
+        kill "$p" 2>/dev/null
+    done
+    for _ in $(seq 1 30); do
+        local alive=0
+        for p in $BRIDGE_PID $PULSE_PID $WP_PID $PW_PID; do
+            kill -0 "$p" 2>/dev/null && alive=1
+        done
+        [ "$alive" = 0 ] && break
+        sleep 0.1
+    done
+    for p in $BRIDGE_PID $PULSE_PID $WP_PID $PW_PID; do
+        kill -9 "$p" 2>/dev/null
+    done
+    rm -f "$STATE/server.pids"
+}
+
+cleanup() {
+    stop_all
+    wait 2>/dev/null
+    log "sound server stopped"
+    exit 0
+}
+
+# Processes of an earlier server that the app lost track of (app restart).
+kill_leftovers() {
+    [ -f "$STATE/server.pids" ] || return 0
+    local p comm
+    for p in $(cat "$STATE/server.pids"); do
+        comm=$(cat "/proc/$p/comm" 2>/dev/null) || continue
+        case "$comm" in
+            pipewire|wireplumber|pipewire-pulse|minis-audio-bri*) kill "$p" 2>/dev/null ;;
+        esac
+    done
+    sleep 0.3
+    rm -f "$STATE/server.pids"
+}
+
+wait_for_socket() {
+    local path=$1 pid=$2
+    for _ in $(seq 1 100); do
+        [ -S "$path" ] && return 0
+        kill -0 "$pid" 2>/dev/null || return 1
+        sleep 0.1
+    done
+    return 1
+}
+
+server_env() {
+    export XDG_RUNTIME_DIR=$RUNTIME
+    export PIPEWIRE_RUNTIME_DIR=$RUNTIME
+    export PULSE_RUNTIME_PATH=$RUNTIME/pulse
+    unset DBUS_SESSION_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS PULSE_SERVER
+    if [ "$MINIS_AUDIO_DEBUG" = 1 ]; then
+        export PIPEWIRE_DEBUG=3 WIREPLUMBER_DEBUG=3
+    fi
+}
+
+start_wireplumber() {
+    ( server_env; exec wireplumber ) >>"$LOG_DIR/wireplumber.log" 2>&1 &
+    WP_PID=$!
+}
+
+start_pulse() {
+    ( server_env; exec pipewire-pulse ) >>"$LOG_DIR/pipewire-pulse.log" 2>&1 &
+    PULSE_PID=$!
+}
+
+start_bridge() {
+    local args=(--socket "$HOST_SOCKET" --rate 48000 --quantum "$QUANTUM" --margin-ms "$MARGIN_MS")
+    [ "$MINIS_AUDIO_MIC" = 1 ] || args+=(--no-mic)
+    if [ "$MINIS_AUDIO_DEBUG" = 1 ]; then
+        args+=(-v --stats 30)
+    else
+        args+=(--stats 600)
+    fi
+    ( server_env; exec minis-audio-bridge "${args[@]}" ) >>"$LOG_DIR/bridge.log" 2>&1 &
+    BRIDGE_PID=$!
+}
+
+save_pids() {
+    echo "$PW_PID $WP_PID $PULSE_PID $BRIDGE_PID" > "$STATE/server.pids"
+}
+
+cmd_run() {
+    load_audio_env
+    mkdir -p "$LOG_DIR" "$STATE" "$RUNTIME"
+    chmod 700 "$RUNTIME"
+    if ! is_set_up; then
+        log "first start: running setup"
+        cmd_setup || exit 1
+    else
+        build_bridge || log "rebuilding the bridge failed; using the installed one"
+    fi
+    command -v minis-audio-bridge >/dev/null 2>&1 || die "minis-audio-bridge is missing: run 'minis-audio setup'"
+    install_config
+    kill_leftovers
+    # Make sure the app listens (it does when it started this job; not when
+    # someone runs `minis-audio run` by hand).
+    minis-audio-ctl host >/dev/null 2>&1 || log "the app did not answer; the bridge keeps trying to connect"
+    rm -f "$RUNTIME/pipewire-0" "$RUNTIME/pipewire-0.lock" "$RUNTIME/pipewire-0-manager" \
+        "$RUNTIME/pipewire-0-manager.lock" "$RUNTIME/pulse/native" "$RUNTIME/pulse/pid"
+
+    trap cleanup TERM INT HUP
+
+    log "starting PipeWire (latency $MINIS_AUDIO_LATENCY: period $QUANTUM frames at 48 kHz, microphone $([ "$MINIS_AUDIO_MIC" = 1 ] && echo on || echo off))"
+    echo "=== $(date) start, latency $MINIS_AUDIO_LATENCY" | tee -a "$LOG_DIR/pipewire.log" "$LOG_DIR/wireplumber.log" \
+        "$LOG_DIR/pipewire-pulse.log" "$LOG_DIR/bridge.log" >/dev/null
+    ( server_env; exec pipewire ) >>"$LOG_DIR/pipewire.log" 2>&1 &
+    PW_PID=$!
+    if ! wait_for_socket "$RUNTIME/pipewire-0" "$PW_PID"; then
+        tail -n 30 "$LOG_DIR/pipewire.log" >&2
+        stop_all
+        die "pipewire did not start; log above"
+    fi
+    start_wireplumber
+    start_pulse
+    start_bridge
+    save_pids
+    if wait_for_socket "$RUNTIME/pulse/native" "$PULSE_PID"; then
+        log "sound server running: PulseAudio at $RUNTIME/pulse/native, PipeWire at $RUNTIME/pipewire-0"
+    else
+        log "pipewire-pulse did not come up (see $LOG_DIR/pipewire-pulse.log); PipeWire and ALSA apps still work"
+    fi
+
+    # Keep the parts alive. PipeWire itself going away ends the server (the
+    # app shows it as stopped); the others are restarted, up to 5 times a minute.
+    local restarts=0 window_start
+    window_start=$(date +%s)
+    while :; do
+        wait -n 2>/dev/null
+        kill -0 "$PW_PID" 2>/dev/null || { log "pipewire exited; stopping"; stop_all; exit 1; }
+        local now
+        now=$(date +%s)
+        if [ $((now - window_start)) -gt 60 ]; then
+            window_start=$now
+            restarts=0
+        fi
+        restarts=$((restarts + 1))
+        if [ "$restarts" -gt 5 ]; then
+            log "parts of the sound server keep exiting; stopping (logs in $LOG_DIR)"
+            stop_all
+            exit 1
+        fi
+        sleep 1
+        kill -0 "$WP_PID" 2>/dev/null || { log "wireplumber exited; restarting it"; start_wireplumber; }
+        kill -0 "$PULSE_PID" 2>/dev/null || { log "pipewire-pulse exited; restarting it"; start_pulse; }
+        kill -0 "$BRIDGE_PID" 2>/dev/null || { log "minis-audio-bridge exited; restarting it"; start_bridge; }
+        save_pids
+    done
+}
+
+# ---------------------------------------------------------------- test
+
+cmd_test() {
+    load_audio_env
+    command -v minis-audio-tool >/dev/null 2>&1 || die "not set up: run 'minis-audio setup'"
+    [ -S "$RUNTIME/pulse/native" ] || die "the sound server is not running: 'minis-audio start'"
+    export PULSE_SERVER=unix:$RUNTIME/pulse/native PIPEWIRE_RUNTIME_DIR=$RUNTIME
+    local dir
+    dir=$(mktemp -d)
+    log "default output: $(pactl get-default-sink 2>/dev/null), default input: $(pactl get-default-source 2>/dev/null)"
+    log "playing a 440 Hz tone for 2 seconds (you should hear it)"
+    minis-audio-tool tone 440 2 > "$dir/tone.wav"
+    if paplay "$dir/tone.wav"; then
+        echo "playback: ok (paplay finished)"
+    else
+        echo "playback: FAILED (paplay exit $?)"
+    fi
+    if [ "$MINIS_AUDIO_MIC" = 1 ]; then
+        log "recording about 3 seconds from the microphone (Android may ask for the permission first)"
+        timeout 5 parecord --device=minis_mic --file-format=wav --channels=1 --rate=48000 "$dir/rec.wav" 2>/dev/null
+        if [ -s "$dir/rec.wav" ]; then
+            echo "recording:"
+            minis-audio-tool analyze "$dir/rec.wav" 0.5 | sed 's/^/  /'
+            echo "  (rms near -120 dBFS means silence: no permission, or the microphone is muted)"
+        else
+            echo "recording: FAILED (no data)"
+        fi
+    else
+        echo "recording: skipped (microphone off in the app's Linux audio settings)"
+    fi
+    minis-audio-ctl status 2>/dev/null
+    rm -rf "$dir"
+}
+
+cmd_status() {
+    minis-audio-ctl status 2>/dev/null || echo '{"error":"the app did not answer"}'
+    local p comm
+    if [ -f "$STATE/server.pids" ]; then
+        for p in $(cat "$STATE/server.pids"); do
+            comm=$(cat "/proc/$p/comm" 2>/dev/null) && echo "running: $comm ($p)"
+        done
+    fi
+    [ -S "$RUNTIME/pulse/native" ] && echo "PulseAudio socket: $RUNTIME/pulse/native"
+    is_set_up || echo "not set up yet: run 'minis-audio setup'"
+}
+
+# ---------------------------------------------------------------- main
+
+sub=${1:-status}
+[ $# -gt 0 ] && shift
+case "$sub" in
+    setup) cmd_setup "$@" ;;
+    run) cmd_run "$@" ;;
+    env) cmd_env ;;
+    test) cmd_test "$@" ;;
+    status) cmd_status ;;
+    start|stop|restart|logs|mic|stats) exec minis-audio-ctl "$sub" "$@" ;;
+    -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command '$sub' (minis-audio help)" ;;
+esac
