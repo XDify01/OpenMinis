@@ -130,6 +130,8 @@ pointer, and the `lr` line names the caller. With binutils installed
 (`pacman -S binutils`) vkcheck adds the function name to each of those
 lines. Turnip built with `build-turnip.sh --debug` also gives the source
 line with `addr2line -f -e /opt/minis-turnip/lib/libvulkan_freedreno.so 0xOFFSET`.
+The paths in the report are Android's (`/data/data/.../archlinuxarm-rootfs/...`);
+inside the sandbox the same file is the part from `/opt` or `/usr` on.
 
 For more detail on one way, run it by hand in foot on the desktop:
 
@@ -144,3 +146,21 @@ pacman -S --needed gdb && gdb -batch -ex run -ex bt -ex 'info registers pc x30' 
 
 (An older vkcube without `--wsi` is called `vkcube-wayland`.)
 
+
+## When the desktop flickers
+
+`minis-display-ctl stats` prints each screen's frame counters: frames shown
+through the zero-copy layer, frames copied into the window, dropped frames,
+and how often the picture moved between the two. Run it twice a few seconds
+apart while the screen flickers: if "switches between zero copy and copy"
+climbs, the two layers alternate, and one of them holds an old picture.
+
+To find which part of the desktop causes it, one at a time:
+
+```
+pkill minis-display-helper                  # keyboard text, clipboard and scale helper
+rm /var/lib/minis-display/vk-wsi.env        # then stop and start the desktop
+echo "v2 0" > /var/lib/minis-display/zero-copy.failed   # then restart: shared memory only
+```
+
+Delete `/var/lib/minis-display/zero-copy.failed` to go back to zero copy.

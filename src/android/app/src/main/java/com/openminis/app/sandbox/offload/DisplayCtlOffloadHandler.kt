@@ -56,7 +56,8 @@ class DisplayCtlOffloadHandler(private val context: Context) : NativeOffloadHand
             "logs" -> NativeOffloadResult(0, DisplaySession.recentOutput(400) + "\n")
             "stats" -> {
                 WaylandHost.dumpStats()
-                ok(status().put("hint", "Frame counters were written to the Android log (tag MinisWayland)."))
+                val text = WaylandHost.statsText()
+                NativeOffloadResult(0, if (text.isBlank()) "minis-display-ctl: the display host is not running\n" else text)
             }
             else -> NativeOffloadResult(2, "minis-display-ctl: unknown subcommand '$sub'\n$HELP")
         }
@@ -96,7 +97,7 @@ Usage:
   minis-display-ctl stop       stop it
   minis-display-ctl open       bring up the desktop screen
   minis-display-ctl logs       last output of the guest compositor
-  minis-display-ctl stats      write frame counters to the Android log
+  minis-display-ctl stats      frame counters per screen (run twice to see what changes)
 
 Normally used through minis-display in the guest.
 """

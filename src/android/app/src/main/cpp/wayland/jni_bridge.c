@@ -546,6 +546,15 @@ JNIEXPORT void JNICALL FN(nativeDumpStats)(JNIEnv *env, jobject self, jlong ptr)
 	post(ptr, wlh_cmd_new(WLH_CMD_DUMP_STATS));
 }
 
+JNIEXPORT jstring JNICALL FN(nativeStatsText)(JNIEnv *env, jobject self, jlong ptr)
+{
+	(void)self;
+	/* Counters only: read without the server thread's lock, a frame off at worst. */
+	char buf[1024];
+	wlh_comp_stats_text(&HOST(ptr)->comp, buf, sizeof(buf));
+	return jstr(env, buf);
+}
+
 /* Spike S6: allocate a few hardware buffers and report how gralloc lays
  * them out. Static; no server needed. */
 JNIEXPORT jstring JNICALL Java_com_openminis_app_display_WaylandHost_nativeHostChecks(JNIEnv *env, jclass cls)

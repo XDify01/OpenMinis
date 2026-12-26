@@ -50,7 +50,7 @@ static void *vsync_thread(void *arg)
 /* Commands on stdin, one per line, for scripted input tests:
  *   motion X Y | rel DX DY | button CODE 0/1 | axis AXIS VALUE DISCRETE120 | frame
  *   key EVDEV 0/1 | touch ACTION ID X Y | type TEXT (evdev keys for a-z, space)
- *   commit TEXT | clip TEXT | resize W H | hide | show | stats | dump PATH */
+ *   commit TEXT | clip TEXT | resize W H | scale SCALE120 | hide | show | stats | dump PATH */
 static const char *dump_path;
 static void *stdin_thread(void *arg)
 {
@@ -132,10 +132,18 @@ static void *stdin_thread(void *arg)
 			c->i[0] = 1;
 			c->i[1] = a;
 			c->i[2] = b;
+		} else if (sscanf(line, "scale %d", &a) == 1) {
+			c = wlh_cmd_new(WLH_CMD_OUTPUT_INFO);
+			c->i[0] = 60000;
+			c->i[3] = a;
+			c->i[4] = 120;
 		} else if (!strcmp(line, "hide") || !strcmp(line, "show")) {
 			c = wlh_cmd_new(WLH_CMD_VISIBLE);
 			c->i[0] = line[0] == 's';
 		} else if (!strcmp(line, "stats")) {
+			char st[1024];
+			wlh_comp_stats_text(&comp, st, sizeof(st));
+			fprintf(stderr, "[headless] %s", st);
 			c = wlh_cmd_new(WLH_CMD_DUMP_STATS);
 		} else if (sscanf(line, "dump %899s", text) == 1) {
 			wlh_headless_write_ppm(&hl, 0, text);

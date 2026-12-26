@@ -895,6 +895,36 @@ static int wait_fence(int fd, int timeout_ms)
 	return poll(&p, 1, timeout_ms);
 }
 
+static void note_path(struct wlh_slot *slot, int path)
+{
+	if (slot->last_path && slot->last_path != path)
+		slot->path_switches++;
+	slot->last_path = path;
+}
+
+size_t wlh_comp_stats_text(const struct wlh_comp *comp, char *buf, size_t size)
+{
+	size_t n = 0;
+	if (size)
+		buf[0] = 0;
+	for (int i = 0; i < WLH_MAX_SLOTS && n < size; i++) {
+		const struct wlh_slot *s = &comp->slots[i];
+		if (!s->has_window && !s->frames_presented)
+			continue;
+		int w = snprintf(buf + n, size - n,
+			"slot %d: window %dx%d%s, presented %llu, zero copy %llu, copied %llu, dropped %llu, "
+			"switches between zero copy and copy %llu\n",
+			i, s->width_px, s->height_px, s->visible ? "" : " (hidden)",
+			(unsigned long long)s->frames_presented, (unsigned long long)s->frames_zero_copy,
+			(unsigned long long)s->frames_copied, (unsigned long long)s->frames_dropped,
+			(unsigned long long)s->path_switches);
+		if (w < 0)
+			break;
+		n += (size_t)w < size - n ? (size_t)w : size - n - 1;
+	}
+	return n;
+}
+
 static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, struct wlh_surface *s,
 	bool full, int acquire_fence)
 {
@@ -911,6 +941,7 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 		if (ops->present_host(comp->platform->data, slot->index, b->host->desc.handle,
 			b->width, b->height, acquire_fence, b)) {
 			slot->frames_zero_copy++;
+			note_path(slot, 1);
 			return true;
 		}
 		wlh_buffer_unlock(b);
@@ -959,6 +990,7 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 	}
 	if (shown) {
 		slot->frames_copied++;
+		note_path(slot, 2);
 		if (ops->hide_host)
 			ops->hide_host(comp->platform->data, slot->index);
 	} else {
