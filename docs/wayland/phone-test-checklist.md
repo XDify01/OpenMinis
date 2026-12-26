@@ -48,7 +48,8 @@ written even when the app saw nothing), `compositor.log` and `helper.log`.
 Check that a plain terminal sees the app's directories: with the desktop
 screen open, `ls -la /run/minis/display /run/minis/audio` should list
 `wayland-host` and `session.env`, and `pcm` and `audio.env` once sound is
-set up.
+set up. `touch /dev/shm/x && rm /dev/shm/x` should work too: wlroots needs a
+writable /dev/shm, which Android does not have, so the app binds one.
 
 ## 3a. A terminal next to the desktop
 

@@ -251,6 +251,10 @@ object PRootKernel {
         // can resolve /var/minis/{memory,skills,shared}/... (idempotent).
         registerGlobalBindMounts(context)
 
+        // POSIX shared memory at /dev/shm (shells bind it via SessionMounts;
+        // this entry serves one-shot commands).
+        addBindMount(SessionMounts.SHM_GUEST_DIR, SessionMounts.resetShm(context.filesDir).absolutePath)
+
         // Linux desktop: the host Wayland socket directory at /run/minis/display.
         com.openminis.app.display.DisplayMounts.register(context, rootfsManager.rootfsDir)
 

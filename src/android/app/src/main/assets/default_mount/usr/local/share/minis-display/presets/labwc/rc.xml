@@ -11,7 +11,6 @@
   </core>
 
   <theme>
-    <name></name>
     <cornerRadius>6</cornerRadius>
     <font place="ActiveWindow"><name>DejaVu Sans</name><size>11</size><weight>bold</weight></font>
     <font place="MenuItem"><name>DejaVu Sans</name><size>11</size></font>
