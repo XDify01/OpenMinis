@@ -258,14 +258,19 @@ gpu_env() {
 }
 
 # The way of presenting that `vkcheck` / `vkcube` found to work, when the
-# default one crashed: only MINIS_VK_WSI=1 (the OpenMinis layer) or
-# MESA_VK_WSI_DEBUG with known flags is taken.
+# default one crashed: only MINIS_VK_WSI=1 (the OpenMinis layer),
+# vk_wsi_force_bgra8_unorm_first=true or MESA_VK_WSI_DEBUG with known flags
+# is taken.
 VK_WSI_ENV=$STATE/vk-wsi.env
 vk_wsi_env() {
     [ -r "$VK_WSI_ENV" ] || return 0
     if grep -qx 'MINIS_VK_WSI=1' "$VK_WSI_ENV" && [ -f "$LIBDIR/libVkLayer_minis_wsi.so" ]; then
         echo "export MINIS_VK_WSI=1"
         echo "export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET"
+        return 0
+    fi
+    if grep -qx 'vk_wsi_force_bgra8_unorm_first=true' "$VK_WSI_ENV"; then
+        echo "export vk_wsi_force_bgra8_unorm_first=true"
         return 0
     fi
     local v
@@ -280,6 +285,8 @@ saved_vk_way() {
     if [ -r "$VK_WSI_ENV" ]; then
         if grep -qx 'MINIS_VK_WSI=1' "$VK_WSI_ENV"; then
             way=layer
+        elif grep -qx 'vk_wsi_force_bgra8_unorm_first=true' "$VK_WSI_ENV"; then
+            way=bgra
         else
             way=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
         fi
@@ -297,20 +304,27 @@ saved_vk_way() {
 # swapchain images are Android hardware buffers that go to the compositor as
 # dma-bufs, so no copy and none of Mesa's Wayland present code. With the
 # KGSL Turnip, Mesa's Wayland code presents through a CPU copy in every way;
-# its "default" and "linear" ways crash in it with Mesa 26.3.
-VK_WAYS="default linear layer sw"
+# its "default" and "linear" ways crash in it with Mesa 26.3. "bgra" is the
+# default way with the 8-bit BGRA format listed first (Mesa's driconf option
+# vk_wsi_force_bgra8_unorm_first): vkcube otherwise picks the 64-bit float
+# format labwc offers, which may be what sends Mesa down that path.
+VK_WAYS="default bgra linear layer sw"
 
 vk_way_env() {
     case "$1" in
-        default) echo "unset MESA_VK_WSI_DEBUG MINIS_VK_WSI" ;;
+        default) echo "unset MESA_VK_WSI_DEBUG MINIS_VK_WSI vk_wsi_force_bgra8_unorm_first" ;;
+        bgra)
+            echo "unset MESA_VK_WSI_DEBUG MINIS_VK_WSI"
+            echo "export vk_wsi_force_bgra8_unorm_first=true"
+            ;;
         layer)
-            echo "unset MESA_VK_WSI_DEBUG"
+            echo "unset MESA_VK_WSI_DEBUG vk_wsi_force_bgra8_unorm_first"
             echo "export MINIS_VK_WSI=1"
             echo "export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET"
             # its log lines say whether it took the swapchain or stepped aside
             echo "export MINIS_VK_WSI_DEBUG=1"
             ;;
-        *) echo "unset MINIS_VK_WSI"; echo "export MESA_VK_WSI_DEBUG=$1" ;;
+        *) echo "unset MINIS_VK_WSI vk_wsi_force_bgra8_unorm_first"; echo "export MESA_VK_WSI_DEBUG=$1" ;;
     esac
 }
 
@@ -319,6 +333,7 @@ remember_vk_way() {
     case "$1" in
         default) rm -f "$VK_WSI_ENV" ;;
         layer) echo "MINIS_VK_WSI=1" > "$VK_WSI_ENV" ;;
+        bgra) echo "vk_wsi_force_bgra8_unorm_first=true" > "$VK_WSI_ENV" ;;
         *) echo "MESA_VK_WSI_DEBUG=$1" > "$VK_WSI_ENV" ;;
     esac
 }

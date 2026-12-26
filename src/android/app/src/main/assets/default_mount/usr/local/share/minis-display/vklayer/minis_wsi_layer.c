@@ -81,6 +81,8 @@ struct inst {
 	PFN_vkCreateWaylandSurfaceKHR CreateWaylandSurfaceKHR;
 	PFN_vkDestroySurfaceKHR DestroySurfaceKHR;
 	PFN_vkGetPhysicalDeviceMemoryProperties GetPhysicalDeviceMemoryProperties;
+	PFN_vkGetPhysicalDeviceSurfaceFormatsKHR GetPhysicalDeviceSurfaceFormatsKHR;
+	PFN_vkGetPhysicalDeviceSurfaceFormats2KHR GetPhysicalDeviceSurfaceFormats2KHR;
 };
 
 struct dev {
@@ -909,6 +911,108 @@ static VKAPI_ATTR void VKAPI_CALL layer_DestroySurfaceKHR(VkInstance instance, V
 		in->DestroySurfaceKHR(instance, s, alloc);
 }
 
+/*
+ * Surface formats. The driver lists what the compositor takes, which can
+ * put formats first that our swapchains cannot make (vkcube picks the
+ * first it likes, and with labwc that is R16G16B16A16_SFLOAT). On a Wayland
+ * surface we know, only the 8-bit RGBA/BGRA formats are listed, so the
+ * app picks one this layer handles. If the driver lists none of them, its
+ * own list is returned unchanged.
+ */
+static bool format_handled(VkFormat f)
+{
+	bool ok;
+	drm_format_for(f, false, &ok);
+	return ok;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_GetPhysicalDeviceSurfaceFormatsKHR(VkPhysicalDevice phys,
+									     VkSurfaceKHR surface, uint32_t *count,
+									     VkSurfaceFormatKHR *out)
+{
+	struct inst *in = find_inst(phys);
+	if (!in || !in->GetPhysicalDeviceSurfaceFormatsKHR)
+		return VK_ERROR_INITIALIZATION_FAILED;
+	if (!find_surface(surface))
+		return in->GetPhysicalDeviceSurfaceFormatsKHR(phys, surface, count, out);
+	uint32_t n = 0;
+	VkResult r = in->GetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, NULL);
+	if (r < 0 || n == 0)
+		return in->GetPhysicalDeviceSurfaceFormatsKHR(phys, surface, count, out);
+	VkSurfaceFormatKHR *all = calloc(n, sizeof(*all));
+	if (!all)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	r = in->GetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, all);
+	if (r < 0) {
+		free(all);
+		return r;
+	}
+	uint32_t kept = 0;
+	for (uint32_t i = 0; i < n; i++)
+		if (format_handled(all[i].format))
+			all[kept++] = all[i];
+	if (kept == 0) {
+		free(all);
+		return in->GetPhysicalDeviceSurfaceFormatsKHR(phys, surface, count, out);
+	}
+	if (kept < n)
+		DBG("surface formats: %u of %u listed (the ones host buffers can hold)\n", kept, n);
+	if (!out) {
+		*count = kept;
+		free(all);
+		return VK_SUCCESS;
+	}
+	uint32_t w = *count < kept ? *count : kept;
+	memcpy(out, all, w * sizeof(*out));
+	*count = w;
+	free(all);
+	return w < kept ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_GetPhysicalDeviceSurfaceFormats2KHR(
+	VkPhysicalDevice phys, const VkPhysicalDeviceSurfaceInfo2KHR *info, uint32_t *count, VkSurfaceFormat2KHR *out)
+{
+	struct inst *in = find_inst(phys);
+	if (!in || !in->GetPhysicalDeviceSurfaceFormats2KHR)
+		return VK_ERROR_INITIALIZATION_FAILED;
+	/* only plain queries; anything chained on the surface info goes to the driver as it is */
+	if (!info || info->pNext || !find_surface(info->surface))
+		return in->GetPhysicalDeviceSurfaceFormats2KHR(phys, info, count, out);
+	uint32_t n = 0;
+	VkResult r = in->GetPhysicalDeviceSurfaceFormats2KHR(phys, info, &n, NULL);
+	if (r < 0 || n == 0)
+		return in->GetPhysicalDeviceSurfaceFormats2KHR(phys, info, count, out);
+	VkSurfaceFormat2KHR *all = calloc(n, sizeof(*all));
+	if (!all)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	for (uint32_t i = 0; i < n; i++)
+		all[i].sType = VK_STRUCTURE_TYPE_SURFACE_FORMAT_2_KHR;
+	r = in->GetPhysicalDeviceSurfaceFormats2KHR(phys, info, &n, all);
+	if (r < 0) {
+		free(all);
+		return r;
+	}
+	uint32_t kept = 0;
+	for (uint32_t i = 0; i < n; i++)
+		if (format_handled(all[i].surfaceFormat.format))
+			all[kept++] = all[i];
+	if (kept == 0) {
+		free(all);
+		return in->GetPhysicalDeviceSurfaceFormats2KHR(phys, info, count, out);
+	}
+	if (!out) {
+		*count = kept;
+		free(all);
+		return VK_SUCCESS;
+	}
+	uint32_t w = *count < kept ? *count : kept;
+	for (uint32_t i = 0; i < w; i++)
+		out[i].surfaceFormat = all[i].surfaceFormat; /* keep the app's sType and pNext */
+	*count = w;
+	free(all);
+	return w < kept ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
 /* ------------------------------------------------------------ instance and device */
 
 static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateInstance(const VkInstanceCreateInfo *ci,
@@ -938,6 +1042,10 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateInstance(const VkInstanceCreat
 	in->DestroySurfaceKHR = (PFN_vkDestroySurfaceKHR)gipa(*out, "vkDestroySurfaceKHR");
 	in->GetPhysicalDeviceMemoryProperties =
 		(PFN_vkGetPhysicalDeviceMemoryProperties)gipa(*out, "vkGetPhysicalDeviceMemoryProperties");
+	in->GetPhysicalDeviceSurfaceFormatsKHR =
+		(PFN_vkGetPhysicalDeviceSurfaceFormatsKHR)gipa(*out, "vkGetPhysicalDeviceSurfaceFormatsKHR");
+	in->GetPhysicalDeviceSurfaceFormats2KHR =
+		(PFN_vkGetPhysicalDeviceSurfaceFormats2KHR)gipa(*out, "vkGetPhysicalDeviceSurfaceFormats2KHR");
 	pthread_mutex_lock(&global_lock);
 	in->next = instances;
 	instances = in;
@@ -1157,6 +1265,8 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layer_GetInstanceProcAddr(VkInst
 	I(CreateDevice);
 	I(CreateWaylandSurfaceKHR);
 	I(DestroySurfaceKHR);
+	I(GetPhysicalDeviceSurfaceFormatsKHR);
+	I(GetPhysicalDeviceSurfaceFormats2KHR);
 #undef I
 	PFN_vkVoidFunction f = device_intercept(name);
 	if (f)

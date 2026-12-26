@@ -110,11 +110,15 @@ Prints a summary of `VERDICT` lines and writes `/run/minis/display/test-report.t
 frames in each way it can present and prints which work:
 
 - `default`: the driver shares its image with the compositor (dma-buf).
+- `bgra`: the default way with Mesa's `vk_wsi_force_bgra8_unorm_first=true`,
+  so apps pick the 8-bit BGRA format first; vkcube otherwise takes the
+  64-bit float format (`R16G16B16A16_SFLOAT`) that labwc offers.
 - `linear`: the same without compressed tiling.
 - `layer`: OpenMinis' own Vulkan layer (`MINIS_VK_WSI=1`): the swapchain
   images are Android hardware buffers handed to the compositor as dma-bufs,
   with no copy and none of Mesa's Wayland present code. Its log lines start
-  with `minis-vk-wsi:` and say whether it took the swapchain.
+  with `minis-vk-wsi:` and say whether it took the swapchain. On Wayland
+  surfaces it lists only the 8-bit RGBA/BGRA formats it can hold.
 - `sw`: Mesa copies each finished frame with the CPU into shared memory for
   the compositor; the GPU still renders, only the hand-over is slower.
 
