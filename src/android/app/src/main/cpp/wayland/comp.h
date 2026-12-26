@@ -167,6 +167,13 @@ struct wlh_slot {
 	 * window; a steady climb means the two alternate (flicker) */
 	uint64_t path_switches;
 	int last_path; /* 0 none yet, 1 zero copy, 2 copy */
+	/* a toplevel was mapped here and none of its frames was shown yet:
+	 * the next shown frame tells the UI (its "waiting" overlay goes) */
+	bool first_frame_due;
+	uint64_t commits; /* frames the toplevel sent */
+	uint64_t frames_refused; /* the platform could not show a zero-copy frame */
+	uint64_t windows; /* window attach/resize notices from the UI */
+	int32_t shown_w, shown_h; /* size of the last buffer shown */
 	/* damage history for the copy path: buffers in the window have
 	 * unknown age, so copy the union of the last few damages */
 	struct wlh_rect damage_hist[WLH_DAMAGE_HISTORY];

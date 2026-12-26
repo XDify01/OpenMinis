@@ -109,7 +109,6 @@ static void handle_cmd(struct wlh_comp *comp, struct wlh_cmd *c)
 			comp->platform->ops->set_window(comp->platform->data, c->slot, c->ptr, c->i[1], c->i[2]);
 		c->ptr = NULL;
 		{
-			bool had = slot->has_window;
 			bool resized = slot->width_px != c->i[1] || slot->height_px != c->i[2];
 			slot->has_window = c->i[0] != 0;
 			if (c->i[1] > 0 && c->i[2] > 0) {
@@ -118,13 +117,17 @@ static void handle_cmd(struct wlh_comp *comp, struct wlh_cmd *c)
 			}
 			slot->visible = slot->has_window;
 			slot->full_copies_left = WLH_DAMAGE_HISTORY;
+			slot->windows++;
 			wlh_log(WLH_INFO, "slot %d window %s %dx%d", slot->index,
 				slot->has_window ? "attached" : "detached", slot->width_px, slot->height_px);
 			if (resized) {
 				wlh_output_update(comp, slot->index);
 				wlh_comp_configure_slot(comp, slot->index);
 			}
-			if (slot->has_window && (!had || resized))
+			/* Always show the current frame again: the platform puts it on
+			 * a new layer of the (possibly new) window, and the old layer
+			 * goes in the same step. */
+			if (slot->has_window)
 				slot_present_current(comp, slot);
 		}
 		break;
@@ -913,14 +916,22 @@ size_t wlh_comp_stats_text(const struct wlh_comp *comp, char *buf, size_t size)
 			continue;
 		int w = snprintf(buf + n, size - n,
 			"slot %d: window %dx%d%s, presented %llu, zero copy %llu, copied %llu, dropped %llu, "
-			"switches between zero copy and copy %llu\n",
+			"switches between zero copy and copy %llu\n"
+			"slot %d: frames sent by the desktop %llu, refused by Android %llu, last frame %dx%d, "
+			"window changes %llu%s\n",
 			i, s->width_px, s->height_px, s->visible ? "" : " (hidden)",
 			(unsigned long long)s->frames_presented, (unsigned long long)s->frames_zero_copy,
 			(unsigned long long)s->frames_copied, (unsigned long long)s->frames_dropped,
-			(unsigned long long)s->path_switches);
+			(unsigned long long)s->path_switches,
+			i, (unsigned long long)s->commits, (unsigned long long)s->frames_refused,
+			s->shown_w, s->shown_h, (unsigned long long)s->windows,
+			s->first_frame_due ? ", waiting for the first frame" : "");
 		if (w < 0)
 			break;
 		n += (size_t)w < size - n ? (size_t)w : size - n - 1;
+		const struct wlh_platform_ops *ops = comp->platform ? comp->platform->ops : NULL;
+		if (ops && ops->stats_text && n + 1 < size)
+			n += ops->stats_text(comp->platform->data, i, buf + n, size - n);
 	}
 	return n;
 }
@@ -941,10 +952,13 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 		if (ops->present_host(comp->platform->data, slot->index, b->host->desc.handle,
 			b->width, b->height, acquire_fence, b)) {
 			slot->frames_zero_copy++;
+			slot->shown_w = b->width;
+			slot->shown_h = b->height;
 			note_path(slot, 1);
 			return true;
 		}
 		wlh_buffer_unlock(b);
+		slot->frames_refused++;
 		return false;
 	}
 
@@ -990,6 +1004,8 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 	}
 	if (shown) {
 		slot->frames_copied++;
+		slot->shown_w = b->width;
+		slot->shown_h = b->height;
 		note_path(slot, 2);
 		if (ops->hide_host)
 			ops->hide_host(comp->platform->data, slot->index);
@@ -999,13 +1015,26 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 	return shown;
 }
 
+/* A frame of the slot's toplevel is on screen: the first one after a map
+ * tells the UI, so its "waiting for the first frame" overlay goes. This is
+ * per map, not per slot: a restarted desktop maps a new toplevel. */
+static void slot_frame_shown(struct wlh_comp *comp, struct wlh_slot *slot)
+{
+	slot->frame_pending = true;
+	if (!slot->first_frame_due)
+		return;
+	slot->first_frame_due = false;
+	if (comp->platform->ops->first_frame)
+		comp->platform->ops->first_frame(comp->platform->data, slot->index);
+}
+
 static void slot_present_current(struct wlh_comp *comp, struct wlh_slot *slot)
 {
 	struct wlh_surface *s = slot->surface;
 	if (!s || !s->xdg || !s->xdg->mapped)
 		return;
 	if (slot_present_buffer(comp, slot, s, true, -1))
-		slot->frame_pending = true;
+		slot_frame_shown(comp, slot);
 }
 
 /*
@@ -1090,12 +1119,10 @@ void wlh_comp_surface_committed(struct wlh_comp *comp, struct wlh_surface *s)
 	check_configured_size(comp, slot, s);
 	int fence = s->current.acquire_fence;
 	s->current.acquire_fence = -1;
-	bool first = slot->frames_presented == 0;
+	slot->commits++;
 	if (slot_present_buffer(comp, slot, s, false, fence)) {
-		slot->frame_pending = true;
 		slot->frames_presented++;
-		if (first && comp->platform->ops->first_frame)
-			comp->platform->ops->first_frame(comp->platform->data, slot->index);
+		slot_frame_shown(comp, slot);
 	}
 }
 
@@ -1105,6 +1132,7 @@ void wlh_comp_toplevel_mapped(struct wlh_comp *comp, struct wlh_surface *s)
 	if (slot) {
 		wlh_surface_enter_slot(s, slot);
 		slot->full_copies_left = WLH_DAMAGE_HISTORY;
+		slot->first_frame_due = true;
 		if (slot->index == 0 && slot->visible)
 			wlh_seat_keyboard_focus(comp, s);
 	}

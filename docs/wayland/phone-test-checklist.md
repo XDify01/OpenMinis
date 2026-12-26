@@ -159,13 +159,34 @@ pacman -S --needed gdb && gdb -batch -ex run -ex bt -ex 'info registers pc x30' 
 (An older vkcube without `--wsi` is called `vkcube-wayland`.)
 
 
-## When the desktop flickers
+## When the desktop flickers or goes black
 
-`minis-display-ctl stats` prints each screen's frame counters: frames shown
-through the zero-copy layer, frames copied into the window, dropped frames,
-and how often the picture moved between the two. Run it twice a few seconds
-apart while the screen flickers: if "switches between zero copy and copy"
-climbs, the two layers alternate, and one of them holds an old picture.
+`minis-display-ctl stats` prints three lines per screen:
+
+- frames shown through the zero-copy layer, frames copied into the window,
+  dropped frames, and how often the picture moved between the two;
+- frames the desktop sent, frames Android refused, the size of the last frame
+  shown and how many window changes (resize, keyboard, split screen) there
+  were, and "waiting for the first frame" while the overlay should be up;
+- the Android layer: shown, hidden or not made yet, the frame size against the
+  window size, how many layers were made, and how many frames were sent to
+  Android against how many Android took.
+
+Run it twice a few seconds apart while the screen is wrong, typing in the
+terminal in between so the desktop draws. If "frames sent by the desktop"
+stays put, the desktop stopped drawing; if it climbs but "taken by Android"
+falls behind "sent to Android", Android is not showing the frames; if
+"refused by Android" climbs, the app could not make its layer.
+
+Each resize, keyboard or split-screen change now moves the desktop to a new
+Android layer and takes the old one off screen with the first new frame
+(before, an old layer could stay on screen with an old picture, the likely
+source of the black frame with only the mouse arrow).
+
+If the picture is still black or flickers, ask labwc to redraw everything on
+each frame, to tell a drawing problem from a showing problem: add the line
+`WLR_SCENE_DEBUG_DAMAGE=rerender` to `~/.config/labwc/environment`, then stop
+and start the desktop (remove the line afterwards; it costs battery).
 
 To find which part of the desktop causes it, one at a time:
 

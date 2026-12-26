@@ -62,6 +62,7 @@ static struct {
 	void (*statsGetSurfaceControls)(ASurfaceTransactionStats *s, ASurfaceControl ***out, size_t *count);
 	void (*statsReleaseSurfaceControls)(ASurfaceControl **scs);
 	void (*txSetFrameRate)(ASurfaceTransaction *t, ASurfaceControl *sc, float rate, int8_t compat);
+	void (*txReparent)(ASurfaceTransaction *t, ASurfaceControl *sc, ASurfaceControl *parent);
 } sc_api;
 
 static void load_sc_api(void)
@@ -89,6 +90,7 @@ static void load_sc_api(void)
 	SYM(txSetFrameRate, "ASurfaceTransaction_setFrameRate");
 	SYM(statsGetSurfaceControls, "ASurfaceTransactionStats_getASurfaceControls");
 	SYM(statsReleaseSurfaceControls, "ASurfaceTransactionStats_releaseASurfaceControls");
+	SYM(txReparent, "ASurfaceTransaction_reparent");
 #undef SYM
 	sc_api.ok = sc_api.createFromWindow && sc_api.release && sc_api.txCreate && sc_api.txDelete &&
 		sc_api.txApply && sc_api.txSetOnComplete && sc_api.txSetBuffer && sc_api.txSetVisibility &&
@@ -108,60 +110,127 @@ bool wlh_android_has_surface_control(void)
 struct complete_ctx {
 	struct wlh_android *a;
 	int slot;
-	void *prev_cookie; /* buffer replaced by this transaction */
+	void *prev_cookie; /* buffer replaced on the slot's layer by this transaction */
+	ASurfaceControl *old_sc; /* a retired layer taken off screen by it (we hold a reference) */
+	void *old_cookie; /* the buffer that layer showed */
 };
 
-/* Runs on a binder thread. The SurfaceControl pointers come from the stats
- * themselves: ours may already have been released when the window went. */
+static void post_release(struct wlh_android *a, void *cookie, int fence)
+{
+	struct wlh_cmd *c = wlh_cmd_new(WLH_CMD_BUFFER_RELEASED);
+	if (c) {
+		c->ptr = cookie;
+		c->i[0] = fence;
+		wlh_comp_post(a->comp, c);
+	} else if (fence >= 0) {
+		close(fence);
+	}
+}
+
+/* Runs on a binder thread, once SurfaceFlinger has taken the transaction.
+ * A buffer goes back to the guest only now, with its release fence, never
+ * while a layer may still show it: the guest would draw into a buffer on
+ * screen. The SurfaceControl pointers come from the stats themselves: the
+ * slot's own may already have been released when the window went. */
 static void on_complete(void *vctx, ASurfaceTransactionStats *stats)
 {
 	struct complete_ctx *ctx = vctx;
-	if (ctx->prev_cookie) {
-		int fence = -1;
-		ASurfaceControl **scs = NULL;
-		size_t n = 0;
-		sc_api.statsGetSurfaceControls(stats, &scs, &n);
-		if (scs && n > 0)
-			fence = sc_api.statsGetPreviousReleaseFenceFd(stats, scs[0]);
-		if (scs)
-			sc_api.statsReleaseSurfaceControls(scs);
-		struct wlh_cmd *c = wlh_cmd_new(WLH_CMD_BUFFER_RELEASED);
-		if (c) {
-			c->ptr = ctx->prev_cookie;
-			c->i[0] = fence;
-			wlh_comp_post(ctx->a->comp, c);
-		} else if (fence >= 0) {
-			close(fence);
-		}
+	__atomic_add_fetch(&ctx->a->slots[ctx->slot].completed, 1, __ATOMIC_RELAXED);
+	int fence = -1, old_fence = -1;
+	ASurfaceControl **scs = NULL;
+	size_t n = 0;
+	sc_api.statsGetSurfaceControls(stats, &scs, &n);
+	for (size_t k = 0; scs && k < n; k++) {
+		int f = sc_api.statsGetPreviousReleaseFenceFd(stats, scs[k]);
+		if (ctx->old_sc && scs[k] == ctx->old_sc && old_fence < 0)
+			old_fence = f;
+		else if (fence < 0)
+			fence = f;
+		else if (f >= 0)
+			close(f);
 	}
+	if (scs)
+		sc_api.statsReleaseSurfaceControls(scs);
+	if (ctx->prev_cookie)
+		post_release(ctx->a, ctx->prev_cookie, fence);
+	else if (fence >= 0)
+		close(fence);
+	if (ctx->old_cookie)
+		post_release(ctx->a, ctx->old_cookie, old_fence);
+	else if (old_fence >= 0)
+		close(old_fence);
+	if (ctx->old_sc)
+		sc_api.release(ctx->old_sc);
 	free(ctx);
 }
 
-static void slot_drop_sc(struct wlh_android *a, int i)
+/* Takes a retired layer off screen in transaction t. ASurfaceControl_release
+ * alone does not do that: the layer stays on the window, showing its last
+ * buffer, under or over the new one (the likely "old black frame" that
+ * flickered with the desktop). The layer reference and its buffer pass to
+ * ctx and are released when the transaction completes. */
+static void retire_layer(ASurfaceTransaction *t, struct complete_ctx *ctx, ASurfaceControl *sc, void *cookie)
+{
+	sc_api.txSetVisibility(t, sc, 0);
+	sc_api.txSetBuffer(t, sc, NULL, -1);
+	if (sc_api.txReparent)
+		sc_api.txReparent(t, sc, NULL);
+	ctx->old_sc = sc;
+	ctx->old_cookie = cookie;
+}
+
+static void retire_now(struct wlh_android *a, int i, ASurfaceControl *sc, void *cookie)
+{
+	struct complete_ctx *ctx = calloc(1, sizeof(*ctx));
+	if (!ctx) {
+		/* out of memory: leaking the layer beats a buffer drawn on screen */
+		return;
+	}
+	ctx->a = a;
+	ctx->slot = i;
+	ASurfaceTransaction *t = sc_api.txCreate();
+	retire_layer(t, ctx, sc, cookie);
+	sc_api.txSetOnComplete(t, ctx, on_complete);
+	__atomic_add_fetch(&a->slots[i].applied, 1, __ATOMIC_RELAXED);
+	sc_api.txApply(t);
+	sc_api.txDelete(t);
+}
+
+/* The slot's layer is retired; a fresh one is made from the window at the
+ * next frame and the retired one goes off screen in that same transaction,
+ * so there is no gap (or, without a window, right away). */
+static void slot_retire_sc(struct wlh_android *a, int i, bool now)
 {
 	struct wlh_android_slot *s = &a->slots[i];
+	if (s->old_sc) {
+		retire_now(a, i, s->old_sc, s->old_cookie);
+		s->old_sc = NULL;
+		s->old_cookie = NULL;
+	}
 	if (!s->sc)
 		return;
-	if (s->cookie) {
-		/* the layer goes away with the window: give the buffer back */
-		struct wlh_cmd *c = wlh_cmd_new(WLH_CMD_BUFFER_RELEASED);
-		if (c) {
-			c->ptr = s->cookie;
-			c->i[0] = -1;
-			wlh_comp_post(a->comp, c);
-		}
-		s->cookie = NULL;
+	if (now) {
+		retire_now(a, i, s->sc, s->cookie);
+	} else {
+		s->old_sc = s->sc;
+		s->old_cookie = s->cookie;
 	}
-	sc_api.release(s->sc);
 	s->sc = NULL;
+	s->cookie = NULL;
 	s->sc_visible = false;
 }
 
 void wlh_android_set_window(struct wlh_android *a, int i, ANativeWindow *win, int32_t w, int32_t h)
 {
 	struct wlh_android_slot *s = &a->slots[i];
+	/* Every surfaceChanged (resize, keyboard, split screen) gets a new
+	 * layer: the SurfaceView may have rebuilt its own layer under the same
+	 * ANativeWindow, and a child of the old one is never seen again (the
+	 * black desktop after a resize). The old layer is taken off screen with
+	 * the first frame on the new one. */
+	if (sc_api.ok)
+		slot_retire_sc(a, i, win == NULL);
 	if (s->window != win) {
-		slot_drop_sc(a, i);
 		if (s->window)
 			ANativeWindow_release(s->window);
 		s->window = win; /* takes the caller's reference */
@@ -172,6 +241,7 @@ void wlh_android_set_window(struct wlh_android *a, int i, ANativeWindow *win, in
 	}
 	s->win_w = w;
 	s->win_h = h;
+	s->windows++;
 }
 
 /* ------------------------------------------------------------ copy path */
@@ -283,8 +353,23 @@ static bool ap_present_host(void *p, int i, void *handle, int32_t w, int32_t h, 
 			return false;
 		}
 		s->sc_visible = false;
+		s->layers++;
 	}
+	struct complete_ctx *ctx = calloc(1, sizeof(*ctx));
+	if (!ctx) {
+		if (fence >= 0)
+			close(fence);
+		return false;
+	}
+	ctx->a = a;
+	ctx->slot = i;
+	ctx->prev_cookie = s->cookie;
 	ASurfaceTransaction *t = sc_api.txCreate();
+	if (s->old_sc) {
+		retire_layer(t, ctx, s->old_sc, s->old_cookie);
+		s->old_sc = NULL;
+		s->old_cookie = NULL;
+	}
 	SCRect src = { 0, 0, w, h };
 	SCRect dst = { 0, 0, s->win_w > 0 ? s->win_w : w, s->win_h > 0 ? s->win_h : h };
 	sc_api.txSetBuffer(t, s->sc, (AHardwareBuffer *)handle, fence);
@@ -297,14 +382,11 @@ static bool ap_present_host(void *p, int i, void *handle, int32_t w, int32_t h, 
 			sc_api.txSetZOrder(t, s->sc, 1);
 		s->sc_visible = true;
 	}
-	struct complete_ctx *ctx = calloc(1, sizeof(*ctx));
-	if (ctx) {
-		ctx->a = a;
-		ctx->slot = i;
-		ctx->prev_cookie = s->cookie;
-		sc_api.txSetOnComplete(t, ctx, on_complete);
-	}
+	sc_api.txSetOnComplete(t, ctx, on_complete);
 	s->cookie = cookie;
+	s->shown_w = w;
+	s->shown_h = h;
+	__atomic_add_fetch(&s->applied, 1, __ATOMIC_RELAXED);
 	sc_api.txApply(t);
 	sc_api.txDelete(t);
 	return true;
@@ -314,22 +396,49 @@ static void ap_hide_host(void *p, int i)
 {
 	struct wlh_android *a = p;
 	struct wlh_android_slot *s = &a->slots[i];
-	if (!sc_api.ok || !s->sc || !s->sc_visible)
+	if (!sc_api.ok)
 		return;
+	if (s->old_sc) {
+		retire_now(a, i, s->old_sc, s->old_cookie);
+		s->old_sc = NULL;
+		s->old_cookie = NULL;
+	}
+	if (!s->sc || !s->sc_visible)
+		return;
+	struct complete_ctx *ctx = calloc(1, sizeof(*ctx));
+	if (!ctx)
+		return; /* keep showing it rather than give back a buffer on screen */
+	ctx->a = a;
+	ctx->slot = i;
+	ctx->prev_cookie = s->cookie;
 	ASurfaceTransaction *t = sc_api.txCreate();
 	sc_api.txSetVisibility(t, s->sc, 0);
 	sc_api.txSetBuffer(t, s->sc, NULL, -1);
-	struct complete_ctx *ctx = calloc(1, sizeof(*ctx));
-	if (ctx) {
-		ctx->a = a;
-		ctx->slot = i;
-		ctx->prev_cookie = s->cookie;
-		sc_api.txSetOnComplete(t, ctx, on_complete);
-	}
+	sc_api.txSetOnComplete(t, ctx, on_complete);
 	s->cookie = NULL;
 	s->sc_visible = false;
+	__atomic_add_fetch(&s->applied, 1, __ATOMIC_RELAXED);
 	sc_api.txApply(t);
 	sc_api.txDelete(t);
+}
+
+static size_t ap_stats_text(void *p, int i, char *buf, size_t size)
+{
+	struct wlh_android *a = p;
+	if (i < 0 || i >= WLH_ANDROID_SLOTS)
+		return 0;
+	struct wlh_android_slot *s = &a->slots[i];
+	unsigned long long applied = __atomic_load_n(&s->applied, __ATOMIC_RELAXED);
+	unsigned long long completed = __atomic_load_n(&s->completed, __ATOMIC_RELAXED);
+	int n = snprintf(buf, size,
+		"slot %d: Android layer %s, %dx%d frame into %dx%d, layers made %llu, window notices %llu, "
+		"frames sent to Android %llu, taken by Android %llu\n",
+		i, !s->window ? "without a window" : !s->sc ? "not made yet" : s->sc_visible ? "shown" : "hidden",
+		s->shown_w, s->shown_h, s->win_w, s->win_h, (unsigned long long)s->layers,
+		(unsigned long long)s->windows, applied, completed);
+	if (n < 0)
+		return 0;
+	return (size_t)n < size ? (size_t)n : size - 1;
 }
 
 /* -------------------------------------------------------- host buffers */
@@ -540,6 +649,7 @@ static const struct wlh_platform_ops android_ops = {
 	.pointer_lock = ap_pointer_lock,
 	.clients_changed = ap_clients,
 	.first_frame = ap_first_frame,
+	.stats_text = ap_stats_text,
 };
 
 void wlh_android_init(struct wlh_android *a, struct wlh_comp *comp)
@@ -555,10 +665,21 @@ void wlh_android_finish(struct wlh_android *a)
 {
 	for (int i = 0; i < WLH_ANDROID_SLOTS; i++) {
 		struct wlh_android_slot *s = &a->slots[i];
-		if (s->sc) {
-			sc_api.release(s->sc);
-			s->sc = NULL;
+		ASurfaceControl *layers[2] = { s->sc, s->old_sc };
+		for (int k = 0; k < 2; k++) {
+			if (!layers[k])
+				continue;
+			/* off screen, no completion callback: the server is going away */
+			ASurfaceTransaction *t = sc_api.txCreate();
+			sc_api.txSetVisibility(t, layers[k], 0);
+			if (sc_api.txReparent)
+				sc_api.txReparent(t, layers[k], NULL);
+			sc_api.txApply(t);
+			sc_api.txDelete(t);
+			sc_api.release(layers[k]);
 		}
+		s->sc = s->old_sc = NULL;
+		s->cookie = s->old_cookie = NULL;
 		if (s->window) {
 			ANativeWindow_release(s->window);
 			s->window = NULL;
