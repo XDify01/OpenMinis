@@ -8,7 +8,11 @@
 # from the same Mesa release and installs it under a prefix of its own, so
 # nothing of the system Mesa is replaced.
 #
-#   build-turnip.sh [--prefix /opt/minis-turnip] [--version 26.3.3] [--jobs N] [--keep]
+#   build-turnip.sh [--prefix /opt/minis-turnip] [--version 26.3.3] [--jobs N] [--keep] [--debug]
+#
+# --debug builds with debug info (-O2 -g), so crash reports and gdb name the
+# source file and line inside Turnip; the driver file gets several times
+# bigger.
 #
 # Takes a long while on a phone (tens of minutes) and about 2 GB of space
 # while building. Nothing is uploaded anywhere.
@@ -20,13 +24,15 @@ PREFIX=/opt/minis-turnip
 VERSION=26.3.3
 JOBS=$(nproc 2>/dev/null || echo 4)
 KEEP=0
+BUILDTYPE=release
 while [ $# -gt 0 ]; do
     case "$1" in
         --prefix) PREFIX=$2; shift 2 ;;
         --version) VERSION=$2; shift 2 ;;
         --jobs) JOBS=$2; shift 2 ;;
         --keep) KEEP=1; shift ;;
-        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --debug) BUILDTYPE=debugoptimized; shift ;;
+        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -63,7 +69,7 @@ done
 log "configuring"
 meson setup build \
     --prefix="$PREFIX" \
-    --buildtype=release \
+    --buildtype="$BUILDTYPE" \
     -Db_ndebug=true \
     -Dvulkan-drivers=freedreno \
     -Dfreedreno-kmds=kgsl \
