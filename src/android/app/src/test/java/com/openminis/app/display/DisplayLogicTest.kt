@@ -210,4 +210,28 @@ class DisplayLogicTest {
             ),
         )
     }
+
+    @Test
+    fun `a still long press with direct touch becomes a right click once`() {
+        val p = DirectLongPress(slopPx = 24f)
+        p.down(100f, 200f)
+        assertTrue(p.move(110f, 210f)) // small wobble still counts
+        assertEquals(100f to 200f, p.fire())
+        assertTrue(p.fired)
+        assertEquals(null, p.fire()) // only once per gesture
+        p.end()
+        assertTrue(!p.fired)
+    }
+
+    @Test
+    fun `moving or a second finger cancels the long press`() {
+        val p = DirectLongPress(slopPx = 24f)
+        p.down(100f, 200f)
+        assertTrue(!p.move(100f, 240f))
+        assertEquals(null, p.fire())
+        p.down(100f, 200f)
+        p.cancel()
+        assertEquals(null, p.fire())
+        assertTrue(!p.fired)
+    }
 }

@@ -976,6 +976,51 @@ static void slot_present_current(struct wlh_comp *comp, struct wlh_slot *slot)
 		slot->frame_pending = true;
 }
 
+/*
+ * A nested compositor can miss the size of the first configure: wlroots'
+ * Wayland backend turns it into an output state request while its output is
+ * still being created, before the compositor (labwc) listens for those, and
+ * the output keeps wlroots' default 1280x720. The host would then stretch a
+ * landscape picture over the portrait window. So when a toplevel that has
+ * acked our last configure keeps committing another size, send the
+ * configure again, a few times per size.
+ */
+/* The surface's size in surface coordinates: the viewport's destination if
+ * set, else the buffer divided by its scale. */
+static void wlh_surface_logical_size(const struct wlh_surface *s, int32_t *w, int32_t *h)
+{
+	if (s->vp_dst_w > 0 && s->vp_dst_h > 0) {
+		*w = s->vp_dst_w;
+		*h = s->vp_dst_h;
+		return;
+	}
+	int32_t scale = s->current.scale > 0 ? s->current.scale : 1;
+	*w = s->current.buffer ? s->current.buffer->width / scale : 0;
+	*h = s->current.buffer ? s->current.buffer->height / scale : 0;
+}
+
+static void check_configured_size(struct wlh_comp *comp, struct wlh_slot *slot, struct wlh_surface *s)
+{
+	struct wlh_xdg_surface *x = s->xdg;
+	struct wlh_buffer *b = s->current.buffer;
+	if (!x || !b || x->cfg_w <= 0 || x->cfg_h <= 0)
+		return;
+	if (x->pending_serial && x->acked_serial < x->pending_serial)
+		return; /* the client has not answered the last configure yet */
+	int32_t w, h;
+	wlh_surface_logical_size(s, &w, &h);
+	if (w == x->cfg_w && h == x->cfg_h) {
+		x->resent_configures = 0;
+		return;
+	}
+	if (x->resent_configures >= 3)
+		return;
+	x->resent_configures++;
+	wlh_log(WLH_INFO, "toplevel on slot %d committed %dx%d after a %dx%d configure; configuring again",
+		slot->index, w, h, x->cfg_w, x->cfg_h);
+	wlh_comp_configure_slot(comp, slot->index);
+}
+
 void wlh_comp_surface_committed(struct wlh_comp *comp, struct wlh_surface *s)
 {
 	struct wlh_xdg_surface *x = s->xdg;
@@ -1010,6 +1055,7 @@ void wlh_comp_surface_committed(struct wlh_comp *comp, struct wlh_surface *s)
 		s->current.buffer->release_pending = true;
 		return;
 	}
+	check_configured_size(comp, slot, s);
 	int fence = s->current.acquire_fence;
 	s->current.acquire_fence = -1;
 	bool first = slot->frames_presented == 0;

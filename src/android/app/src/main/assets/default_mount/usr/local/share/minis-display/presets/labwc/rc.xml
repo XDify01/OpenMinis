@@ -36,9 +36,11 @@
 
   <mouse>
     <default />
-    <!-- A tap or a right click on the desktop opens the menu. -->
+    <!-- A right click on the desktop opens the menu: a long press with direct
+         touch, a two-finger tap in trackpad mode. A plain tap does nothing
+         there (labwc's default would open the menu on every tap). -->
     <context name="Root">
-      <mousebind button="Left" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>
+      <mousebind button="Left" action="Press"><action name="None" /></mousebind>
       <mousebind button="Right" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>
     </context>
   </mouse>

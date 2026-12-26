@@ -68,8 +68,10 @@ writable /dev/shm, which Android does not have, so the app binds one.
 
 - [ ] Typing in foot with the Android keyboard (toolbar Keyboard button), including Enter and Backspace
 - [ ] A hardware keyboard, if you have one (shortcuts: Ctrl+Alt+T terminal, Alt+F4 close)
-- [ ] Direct touch: tap, drag a window by its title
-- [ ] Trackpad mode (toolbar): move, tap, two-finger tap, two-finger scroll, tap-and-drag, long press
+- [ ] The picture fills the screen without being squashed (text looks normal); rotate and it follows
+- [ ] Direct touch: a tap lands under the finger (e.g. on foot's title bar buttons), drag a window by its title; no cursor is shown in this mode
+- [ ] Direct touch: a tap on the empty desktop does nothing; a long press there opens the desktop menu
+- [ ] Trackpad mode (toolbar): a cursor shows and follows the finger; move, tap, two-finger tap (menu on the desktop), two-finger scroll, tap-and-drag, long press
 - [ ] Mouse (USB/Bluetooth) and pointer capture in a game or Blender, if available
 - [ ] Stylus pressure in a drawing app (e.g. `pacman -S xournalpp`)
 - [ ] Copy in foot → paste in an Android app, and the other way

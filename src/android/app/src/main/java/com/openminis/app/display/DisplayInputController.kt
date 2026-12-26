@@ -45,7 +45,43 @@ class DisplayInputController(
         return if (touchMode == TouchMode.TRACKPAD) onTrackpad(e) else onDirectTouch(e)
     }
 
+    // Direct touch: a tap is the guest's own touch (labwc treats it as a left
+    // click where no app takes touch). A long press with one finger that
+    // does not move is a right click there instead: the touch is cancelled
+    // and the pointer clicks its right button at that spot, which is how
+    // the desktop menu and apps' context menus open without a mouse.
+    private val directPress = DirectLongPress()
+    private val directLongPress = Runnable {
+        val at = directPress.fire() ?: return@Runnable
+        WaylandHost.touch(WaylandHost.TOUCH_CANCEL, 0, 0f, 0f)
+        WaylandHost.pointerMotion(at.first, at.second)
+        WaylandHost.pointerFrame()
+        WaylandHost.pointerButton(WaylandHost.BTN_RIGHT, true)
+        WaylandHost.pointerFrame()
+        WaylandHost.pointerButton(WaylandHost.BTN_RIGHT, false)
+        WaylandHost.pointerFrame()
+    }
+
     private fun onDirectTouch(e: MotionEvent): Boolean {
+        val wasFired = directPress.fired
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                directPress.down(e.getX(0), e.getY(0))
+                handler.removeCallbacks(directLongPress)
+                handler.postDelayed(directLongPress, DirectLongPress.LONG_PRESS_MS)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                directPress.cancel()
+                handler.removeCallbacks(directLongPress)
+            }
+            MotionEvent.ACTION_MOVE -> if (!directPress.move(e.getX(0), e.getY(0))) handler.removeCallbacks(directLongPress)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(directLongPress)
+                directPress.end()
+            }
+        }
+        // after a long press the rest of that gesture belongs to the right click
+        if (wasFired || directPress.fired) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -208,6 +244,8 @@ class DisplayInputController(
 
     fun release() {
         handler.removeCallbacks(longPressCheck)
+        handler.removeCallbacks(directLongPress)
+        directPress.cancel()
         trackpad.cancel()
     }
 
@@ -219,5 +257,56 @@ class DisplayInputController(
             MotionEvent.BUTTON_BACK to WaylandHost.BTN_SIDE,
             MotionEvent.BUTTON_FORWARD to WaylandHost.BTN_EXTRA,
         )
+    }
+}
+
+/**
+ * The long-press state of direct touch, pure so it can be tested: one finger
+ * down, still within [slopPx] of where it landed after [LONG_PRESS_MS].
+ */
+internal class DirectLongPress(private val slopPx: Float = 24f) {
+    private var x = 0f
+    private var y = 0f
+    private var armed = false
+
+    /** The long press happened in this gesture; cleared when the gesture ends. */
+    var fired = false
+        private set
+
+    fun down(x: Float, y: Float) {
+        this.x = x
+        this.y = y
+        armed = true
+        fired = false
+    }
+
+    /** False when the finger moved too far for a long press. */
+    fun move(x: Float, y: Float): Boolean {
+        if (!armed) return false
+        val dx = x - this.x
+        val dy = y - this.y
+        if (dx * dx + dy * dy > slopPx * slopPx) armed = false
+        return armed
+    }
+
+    /** Called when the time is up: where to right click, or null if the press no longer counts. */
+    fun fire(): Pair<Float, Float>? {
+        if (!armed) return null
+        armed = false
+        fired = true
+        return x to y
+    }
+
+    fun cancel() {
+        armed = false
+    }
+
+    fun end() {
+        armed = false
+        fired = false
+    }
+
+    companion object {
+        const val LONG_PRESS_MS = 550L
     }
 }
