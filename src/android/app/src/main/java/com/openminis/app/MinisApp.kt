@@ -953,6 +953,8 @@ class MinisApp : Application(), ImageLoaderFactory {
         NativeOffloadServer.register("minis-doze", com.openminis.app.sandbox.offload.DozeOffloadHandler(this))
         NativeOffloadServer.register("minis-firewall", com.openminis.app.sandbox.offload.FirewallOffloadHandler(this))
         NativeOffloadServer.register("minis-ps", com.openminis.app.sandbox.offload.ProcfsOffloadHandler())
+        // Linux desktop (Wayland display) session control for the guest's minis-display.
+        NativeOffloadServer.register("minis-display-ctl", com.openminis.app.sandbox.offload.DisplayCtlOffloadHandler(this))
         com.openminis.app.accessibility.AccessibilityStateMonitor.start(this)
         com.openminis.app.accessibility.AccessibilityKeepOnline.start(this)
 

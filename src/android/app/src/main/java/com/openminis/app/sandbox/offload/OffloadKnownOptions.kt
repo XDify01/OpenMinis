@@ -255,5 +255,9 @@ internal object OffloadKnownOptions {
             values = emptySet(),
             flags = emptySet(),
         ),
+        "minis-display-ctl" to Known(
+            values = emptySet(),
+            flags = emptySet(),
+        ),
     )
 }

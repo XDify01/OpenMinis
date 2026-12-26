@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!--
+  OpenMinis preset for labwc, copied to ~/.config/labwc/ on the first start
+  of the desktop and then yours to change (it is never overwritten).
+  Full reference: man labwc-config, or https://labwc.github.io
+-->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+
+  <theme>
+    <name></name>
+    <cornerRadius>6</cornerRadius>
+    <font place="ActiveWindow"><name>DejaVu Sans</name><size>11</size><weight>bold</weight></font>
+    <font place="MenuItem"><name>DejaVu Sans</name><size>11</size></font>
+  </theme>
+
+  <placement><policy>cascade</policy></placement>
+
+  <focus>
+    <followMouse>no</followMouse>
+    <raiseOnFocus>yes</raiseOnFocus>
+  </focus>
+
+  <keyboard>
+    <default />
+    <!-- Super is often missing on phone keyboards: Ctrl+Alt works too. -->
+    <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-d"><action name="ShowMenu" menu="root-menu" /></keybind>
+    <keybind key="C-A-m"><action name="ShowMenu" menu="root-menu" /></keybind>
+    <keybind key="A-F4"><action name="Close" /></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize" /></keybind>
+  </keyboard>
+
+  <mouse>
+    <default />
+    <!-- A tap or a right click on the desktop opens the menu. -->
+    <context name="Root">
+      <mousebind button="Left" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>
+      <mousebind button="Right" action="Press"><action name="ShowMenu" menu="root-menu" /></mousebind>
+    </context>
+  </mouse>
+
+  <libinput>
+    <device category="default"><naturalScroll>no</naturalScroll></device>
+  </libinput>
+</labwc_config>

@@ -3131,4 +3131,40 @@
     <string name="empty_chat_hint_per_chat">Each chat gets its own **workspace**, **attachments**, **offloads**, and **browser** folders — wiped when the session ends.</string>
     <string name="empty_chat_hint_shared">All chats share **shared**, **skills**, **memory**, and **mounts** — persistent across sessions.</string>
     <string name="chat_link_session_missing">This chat no longer exists</string>
+
+    <!-- Linux desktop (native Wayland display) -->
+    <string name="display_activity_label">Linux desktop</string>
+    <string name="display_notif_channel">Linux desktop</string>
+    <string name="display_notif_title">Linux desktop is running</string>
+    <string name="display_notif_text">Tap to open the desktop. Its apps keep running in the background.</string>
+    <string name="display_action_stop">Stop</string>
+    <string name="display_action_start">Start desktop</string>
+    <string name="display_action_keyboard">Keyboard</string>
+    <string name="display_touch_direct">Touch: direct</string>
+    <string name="display_touch_trackpad">Touch: trackpad</string>
+    <string name="display_settings_title">Desktop settings</string>
+    <string name="display_settings_done">Done</string>
+    <string name="display_settings_restart_note">Changes to the compositor, scale and buffer options apply the next time the desktop starts.</string>
+    <string name="display_setting_compositor">Compositor</string>
+    <string name="display_setting_render_scale">Render resolution (%)</string>
+    <string name="display_setting_guest_scale">Desktop scale</string>
+    <string name="display_setting_trackpad">Trackpad mode</string>
+    <string name="display_setting_gpu">GPU acceleration (Turnip)</string>
+    <string name="display_setting_zero_copy">Zero-copy buffers</string>
+    <string name="display_setting_compositor_zero_copy">Zero copy for the compositor</string>
+    <string name="display_setting_client_zero_copy">Zero copy for Vulkan apps (experimental)</string>
+    <string name="display_setting_copy_fallback">Copy other GPU buffers on the CPU</string>
+    <string name="display_setting_linear">Linear buffers only</string>
+    <string name="display_setting_swizzle">Swap red and blue while copying</string>
+    <string name="display_setting_external">Use an external display</string>
+    <string name="display_setting_keep_on">Keep the screen on</string>
+    <string name="display_setting_debug">Debug logging</string>
+    <string name="display_host_checks">Run buffer checks</string>
+    <string name="display_status_stopped">The desktop is not running.</string>
+    <string name="display_status_starting">Starting the desktop…</string>
+    <string name="display_status_waiting">Waiting for the first frame…</string>
+    <string name="display_status_failed">The desktop stopped: %1$s</string>
+    <string name="rootfs_display_section">Linux desktop</string>
+    <string name="rootfs_display_open_label">Open the Linux desktop</string>
+    <string name="rootfs_display_open_subtitle">A Wayland desktop (labwc by default) running in the sandbox</string>
 </resources>
