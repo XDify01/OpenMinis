@@ -24,12 +24,14 @@ import java.io.File
 object AudioMounts {
     const val GUEST_DIR = "/run/minis/audio"
     const val SOCKET_NAME = "pcm"
+    /** Subdir of filesDir bound at [GUEST_DIR] in every shell ([com.openminis.app.sandbox.SessionMounts.RUNTIME_DIRS]). */
+    const val HOST_SUBDIR = "audio"
 
     /** Sockets of the guest's sound server; set for every sandbox process (PRootKernel). */
     const val GUEST_RUNTIME_DIR = "/run/minis/xdg"
     const val PULSE_SERVER = "unix:$GUEST_RUNTIME_DIR/pulse/native"
 
-    fun hostDir(context: Context): File = File(context.applicationContext.filesDir, "audio")
+    fun hostDir(context: Context): File = File(context.applicationContext.filesDir, HOST_SUBDIR)
     fun socket(context: Context): File = File(hostDir(context), SOCKET_NAME)
     fun audioEnv(context: Context): File = File(hostDir(context), "audio.env")
 
@@ -106,7 +108,9 @@ object AudioSession {
         val outcome = BackgroundJobRegistry.start(
             sessionId = JOB_SESSION,
             fsSessionId = JOB_SESSION,
-            command = "exec /usr/local/bin/minis-audio run",
+            // 2>&1: debug builds keep a job's stderr apart (it goes to logcat
+            // only), and the script's own error messages are on stderr.
+            command = "exec /usr/local/bin/minis-audio run 2>&1",
             workdir = null,
             timeoutMs = BackgroundJobRegistry.MAX_TIMEOUT_MS,
         )
@@ -209,7 +213,7 @@ object AudioSession {
 
     /** The last lines the sound server printed. */
     fun recentOutput(lines: Int = 200): String {
-        val id = jobId ?: BackgroundJobRegistry.list(JOB_SESSION).lastOrNull()?.id ?: return ""
+        val id = jobId ?: BackgroundJobRegistry.list(JOB_SESSION).firstOrNull()?.id ?: return ""
         return when (val o = BackgroundJobRegistry.output(JOB_SESSION, id, lines)) {
             is BackgroundJobRegistry.OutputOutcome.Output -> o.tail.text
             else -> ""

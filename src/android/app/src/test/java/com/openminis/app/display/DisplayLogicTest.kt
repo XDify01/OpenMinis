@@ -185,4 +185,29 @@ class DisplayLogicTest {
         )
         return candidates.first { it.isFile }
     }
+
+    @Test
+    fun `a failed start names the script's last message`() {
+        val out = """
+            minis-display: first start: running setup
+            minis-display: the host socket /run/minis/display/wayland-host is missing: start the desktop from the app
+        """.trimIndent()
+        assertEquals(
+            "the guest compositor exited with code 1: the host socket /run/minis/display/wayland-host is missing: " +
+                "start the desktop from the app; see minis-display logs",
+            DisplaySession.failureMessage(1, out),
+        )
+        assertEquals(
+            "the guest compositor exited with code 2; see minis-display logs",
+            DisplaySession.failureMessage(2, ""),
+        )
+        // the closing line says only the code, which the message already has
+        assertEquals(
+            "the guest compositor exited with code 1: the compositor did not start (exit 1); log above; see minis-display logs",
+            DisplaySession.failureMessage(
+                1,
+                "minis-display: the compositor did not start (exit 1); log above\nminis-display: compositor exited (1)",
+            ),
+        )
+    }
 }

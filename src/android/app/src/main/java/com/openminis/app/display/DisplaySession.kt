@@ -24,13 +24,19 @@ import java.io.File
 object DisplayMounts {
     const val GUEST_DIR = "/run/minis/display"
     const val SOCKET_NAME = "wayland-host"
+    /** Subdir of filesDir bound at [GUEST_DIR] in every shell ([com.openminis.app.sandbox.SessionMounts.RUNTIME_DIRS]). */
+    const val HOST_SUBDIR = "display"
 
-    fun hostDir(context: Context): File = File(context.applicationContext.filesDir, "display")
+    fun hostDir(context: Context): File = File(context.applicationContext.filesDir, HOST_SUBDIR)
     fun socket(context: Context): File = File(hostDir(context), SOCKET_NAME)
     fun keymap(context: Context): File = File(hostDir(context), "keymap.xkb")
     fun sessionEnv(context: Context): File = File(hostDir(context), "session.env")
 
-    /** Called from PRootKernel.boot: bind the directory for every guest process. */
+    /**
+     * Called from PRootKernel.boot: prepare both ends of the bind. Shells get
+     * the bind itself from SessionMounts; the global table entry serves the
+     * one-shot commands and host-side path resolution.
+     */
     fun register(context: Context, rootfsDir: File) {
         val dir = hostDir(context)
         dir.mkdirs()
@@ -71,7 +77,6 @@ object DisplaySession {
         if (WaylandHost.running.value) return true
         val dir = DisplayMounts.hostDir(context)
         dir.mkdirs()
-        PRootKernel.addBindMount(DisplayMounts.GUEST_DIR, dir.absolutePath)
         val keymap = DisplayMounts.keymap(context)
         return WaylandHost.start(
             socketPath = DisplayMounts.socket(context).absolutePath,
@@ -104,7 +109,9 @@ object DisplaySession {
         val outcome = BackgroundJobRegistry.start(
             sessionId = JOB_SESSION,
             fsSessionId = JOB_SESSION,
-            command = "exec /usr/local/bin/minis-display run",
+            // 2>&1: debug builds keep a job's stderr apart (it goes to logcat
+            // only), and the script's own error messages are on stderr.
+            command = "exec /usr/local/bin/minis-display run 2>&1",
             workdir = null,
             timeoutMs = BackgroundJobRegistry.MAX_TIMEOUT_MS,
         )
@@ -137,7 +144,7 @@ object DisplaySession {
                         _state.value = if (job == null || job.state == BackgroundJobRegistry.State.KILLED || code == 0) {
                             State.Stopped
                         } else {
-                            State.Failed("the guest compositor exited with code $code; see minis-display logs")
+                            State.Failed(failureMessage(code, recentOutput(80)))
                         }
                     }
                     return@launch
@@ -155,7 +162,25 @@ object DisplaySession {
         }
     }
 
-    private fun lastJobId(): String? = BackgroundJobRegistry.list(JOB_SESSION).lastOrNull()?.id
+    // list() is newest first
+    private fun lastJobId(): String? = BackgroundJobRegistry.list(JOB_SESSION).firstOrNull()?.id
+
+    /**
+     * What the screen says when the job failed: the exit code and the guest
+     * script's own last message (its `minis-display: ...` lines), so a failed
+     * start explains itself without a terminal.
+     */
+    internal fun failureMessage(code: Int?, output: String): String {
+        val reason = output.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.startsWith("minis-display: ") && !it.startsWith("minis-display: compositor exited") }
+            ?.removePrefix("minis-display: ")
+        return buildString {
+            append("the guest compositor exited with code ").append(code)
+            if (reason != null) append(": ").append(reason)
+            append("; see minis-display logs")
+        }
+    }
 
     /** Stop the guest compositor; the host server keeps running for a quick restart. */
     fun stopCompositor(context: Context) {

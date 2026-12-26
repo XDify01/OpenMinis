@@ -406,12 +406,15 @@
              home-screen icons pinned before the rename are not preserved
              and will return "intent not found" on tap; the user has to
              re-add them from inside the app. -->
-        <!-- Linux desktop (native Wayland display of the sandbox) -->
+        <!-- Linux desktop (native Wayland display of the sandbox). Its own
+             task (taskAffinity), so it shows as a separate window in Recents
+             and can share the screen with the app's terminal. -->
         <activity
             android:name=".display.DisplayActivity"
             android:label="@string/display_activity_label"
             android:exported="false"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.display"
             android:resizeableActivity="true"
             android:screenOrientation="user"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode"

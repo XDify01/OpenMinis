@@ -14,7 +14,8 @@
 #   minis-display open           bring up the desktop screen in the app
 #   minis-display stop           stop the desktop
 #   minis-display status         state as JSON
-#   minis-display logs           recent output of the desktop session
+#   minis-display logs           recent output of the desktop session and the
+#                                tail of its log files
 #   minis-display env            print exports to run an app from a terminal:
 #                                  eval "$(minis-display env)"; foot &
 #   minis-display test           run the spike checks (S1-S7) and write a report
@@ -25,7 +26,8 @@
 #   minis-display run            the session itself (used by the app)
 #
 # Files: /run/minis/display/session.env holds the app's settings for the
-# session (written by the app), /var/log/minis-display/ the logs, and
+# session (written by the app), /var/log/minis-display/ the logs (session.log
+# has this script's own messages, compositor.log the compositor's), and
 # /run/minis/display/test-report.txt the last test report (the app can read
 # that directory too).
 #
@@ -43,7 +45,14 @@ LOG_DIR=/var/log/minis-display
 RUNTIME=/run/minis/xdg
 TURNIP_PREFIX=/opt/minis-turnip
 
-log() { printf 'minis-display: %s\n' "$*" >&2; }
+# Messages go to stderr (the app runs `minis-display run 2>&1`, so they show
+# on the desktop screen and in `minis-display logs`) and to session.log, so a
+# failed start can be read later from any terminal.
+log() {
+    printf 'minis-display: %s\n' "$*" >&2
+    { mkdir -p "$LOG_DIR" && printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG_DIR/session.log"; } 2>/dev/null
+    return 0
+}
 die() { log "$*"; exit 1; }
 
 load_session_env() {
@@ -308,11 +317,23 @@ start_helper() {
     HELPER_PID=$!
 }
 
+# Why the host socket is not there, in words.
+explain_missing_socket() {
+    # The app writes session.env before it starts this job.
+    if [ ! -e "$DISPLAY_DIR/session.env" ]; then
+        die "the host socket $HOST_SOCKET is missing, and so is session.env: either the desktop was not started from the app, or this process does not see the app's display directory (its bind at $DISPLAY_DIR is missing)"
+    fi
+    die "the host socket $HOST_SOCKET is missing: start the desktop from the app (Linux desktop screen, Start desktop)"
+}
+
 cmd_run() {
     load_session_env
     mkdir -p "$LOG_DIR" "$RUNTIME"
     chmod 700 "$RUNTIME"
-    [ -S "$HOST_SOCKET" ] || die "the host socket $HOST_SOCKET is missing: start the desktop from the app"
+    echo "=== $(date '+%F %T') minis-display run (pid $$)" >>"$LOG_DIR/session.log" 2>/dev/null
+    # The app starts its server before this job; allow it a moment anyway.
+    for _ in $(seq 1 30); do [ -S "$HOST_SOCKET" ] && break; sleep 0.1; done
+    [ -S "$HOST_SOCKET" ] || explain_missing_socket
     if [ ! -f "$STATE/setup.done" ] || ! command -v "$MINIS_DISPLAY_COMPOSITOR" >/dev/null 2>&1; then
         log "first start: running setup"
         cmd_setup || exit 1
@@ -478,6 +499,27 @@ cmd_test() {
     log "report written to $report (also in the app's files/display directory)"
 }
 
+# ---------------------------------------------------------------- logs
+
+# The job's output as the app kept it, then the log files: a start that
+# failed before the app saw any output still leaves session.log behind.
+cmd_logs() {
+    local out f
+    out=$(minis-display-ctl logs "$@" 2>&1)
+    if [ -n "${out//[[:space:]]/}" ]; then
+        echo "--- output of the last desktop session (from the app)"
+        printf '%s\n' "$out"
+    else
+        echo "--- the app has no output from a desktop session (none started since the app started)"
+    fi
+    for f in session.log compositor.log helper.log; do
+        [ -s "$LOG_DIR/$f" ] || continue
+        echo "--- $LOG_DIR/$f (last 40 lines)"
+        tail -n 40 "$LOG_DIR/$f"
+    done
+    [ -s "$LOG_DIR/session.log" ] || echo "--- no $LOG_DIR/session.log yet"
+}
+
 # ---------------------------------------------------------------- main
 
 sub=${1:-status}
@@ -489,7 +531,8 @@ case "$sub" in
     test) cmd_test "$@" ;;
     keymap) cmd_keymap "$@" ;;
     build-gpu) cmd_build_gpu "$@" ;;
-    status|start|stop|open|logs|stats) exec minis-display-ctl "$sub" "$@" ;;
-    -h|--help|help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//' ;;
+    logs) cmd_logs "$@" ;;
+    status|start|stop|open|stats) exec minis-display-ctl "$sub" "$@" ;;
+    -h|--help|help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command '$sub' (minis-display help)" ;;
 esac

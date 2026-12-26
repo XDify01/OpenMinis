@@ -68,7 +68,25 @@ class SessionIsolationTest {
     fun `a shell with no session gets the global dirs only`() {
         val built = SessionMounts.build(filesDir, null)
         assertTrue(built.mounts.keys.none { PRootKernel.isPerSessionPath(it) })
-        assertEquals(SessionMounts.GLOBAL_SUBDIRS.map { "/var/minis/$it" }, built.mounts.keys.toList())
+        assertEquals(
+            SessionMounts.GLOBAL_SUBDIRS.map { "/var/minis/$it" } + SessionMounts.RUNTIME_DIRS.keys,
+            built.mounts.keys.toList(),
+        )
+    }
+
+    @Test
+    fun `every shell binds the desktop and sound directories`() {
+        // The desktop job, terminals and agent shells all take their binds
+        // from SessionMounts; the display socket and session.env were missing
+        // in the guest while these lived only in the global table.
+        for (sid in listOf(null, "A", "__display__")) {
+            val built = SessionMounts.build(filesDir, sid)
+            assertEquals(File(filesDir, "display").absolutePath, built.mounts["/run/minis/display"])
+            assertEquals(File(filesDir, "audio").absolutePath, built.mounts["/run/minis/audio"])
+            assertTrue(File(filesDir, "display").isDirectory)
+        }
+        assertEquals(com.openminis.app.display.DisplayMounts.GUEST_DIR, "/run/minis/display")
+        assertEquals(com.openminis.app.audio.AudioMounts.GUEST_DIR, "/run/minis/audio")
     }
 
     @Test

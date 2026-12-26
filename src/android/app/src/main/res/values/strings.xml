@@ -3140,6 +3140,8 @@
     <string name="display_action_stop">Stop</string>
     <string name="display_action_start">Start desktop</string>
     <string name="display_action_keyboard">Keyboard</string>
+    <string name="display_action_terminal">Open terminal</string>
+    <string name="display_terminal_split_hint">To see the terminal and the desktop together, open Recents, tap the Linux desktop icon and choose split screen.</string>
     <string name="display_touch_direct">Touch: direct</string>
     <string name="display_touch_trackpad">Touch: trackpad</string>
     <string name="display_settings_title">Desktop settings</string>

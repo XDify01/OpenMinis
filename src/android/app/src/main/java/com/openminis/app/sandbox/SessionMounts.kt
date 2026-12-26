@@ -39,6 +39,23 @@ object SessionMounts {
     val GLOBAL_SUBDIRS = listOf("memory", "skills", "shared", "mcp-servers", MinisManual.GLOBAL_SUBDIR)
 
     /**
+     * App-owned runtime directories under `/run/minis`, guest path → subdir of
+     * the files dir: the Linux desktop's Wayland socket and `session.env`
+     * (`/run/minis/display`) and the sound bridge's socket (`/run/minis/audio`).
+     *
+     * They must be in EVERY shell's argv - the agent's, the terminal's and the
+     * background jobs' (which run the desktop and the sound server). They used
+     * to be only in the global [PRootKernel.bindMounts] table, which no shell
+     * reads any more (shells take their binds from here; only one-shot
+     * [PRootKernel.buildProotCommand] calls use that table), so the desktop job
+     * saw the empty rootfs placeholder and no socket.
+     */
+    val RUNTIME_DIRS: Map<String, String> = linkedMapOf(
+        com.openminis.app.display.DisplayMounts.GUEST_DIR to com.openminis.app.display.DisplayMounts.HOST_SUBDIR,
+        com.openminis.app.audio.AudioMounts.GUEST_DIR to com.openminis.app.audio.AudioMounts.HOST_SUBDIR,
+    )
+
+    /**
      * Soft ceiling on the bytes the `-b` arguments add to PRoot's argv. The
      * kernel limit (ARG_MAX, shared with envp) is far higher; this only
      * warns early if external mounts ever grow to where it could matter.
@@ -57,8 +74,8 @@ object SessionMounts {
 
     /**
      * Mounts for a shell. [sessionId] null means a shell tied to no chat (the
-     * global terminal): it gets the global dirs and external mounts only, so
-     * `/var/minis/workspace` there is the rootfs placeholder rather than some
+     * global terminal): it gets the global dirs, the app's [RUNTIME_DIRS] and
+     * external mounts only, so `/var/minis/workspace` there is the rootfs placeholder rather than some
      * other session's workspace.
      *
      * All directories are prepared and checked first and the map is built
@@ -75,6 +92,7 @@ object SessionMounts {
         }
         val globalBase = File(filesDir, "minis-global")
         for (sub in GLOBAL_SUBDIRS) candidates["/var/minis/$sub"] = File(globalBase, sub)
+        for ((guest, sub) in RUNTIME_DIRS) candidates[guest] = File(filesDir, sub)
 
         val mounts = linkedMapOf<String, String>()
         val skipped = mutableListOf<String>()
