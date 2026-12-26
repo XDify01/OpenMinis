@@ -53,7 +53,31 @@ object SessionMounts {
     val RUNTIME_DIRS: Map<String, String> = linkedMapOf(
         com.openminis.app.display.DisplayMounts.GUEST_DIR to com.openminis.app.display.DisplayMounts.HOST_SUBDIR,
         com.openminis.app.audio.AudioMounts.GUEST_DIR to com.openminis.app.audio.AudioMounts.HOST_SUBDIR,
+        SHM_GUEST_DIR to SHM_HOST_SUBDIR,
     )
+
+    /**
+     * POSIX shared memory. glibc's shm_open always uses /dev/shm, and Android
+     * has none (the guest's /dev is the phone's), so every shm_open failed:
+     * wlroots could not allocate its keymap or dma-buf format table, and labwc
+     * crashed or exited at start. PRoot binds a writable app directory there
+     * even though the phone's /dev has no such entry.
+     */
+    const val SHM_GUEST_DIR = "/dev/shm"
+    const val SHM_HOST_SUBDIR = "shm"
+
+    /**
+     * Empty the shared-memory directory: called once at sandbox boot, when no
+     * guest process can still hold a segment (they die with the app process).
+     * Programs unlink their segments right away, so this only clears what a
+     * killed process left behind.
+     */
+    fun resetShm(filesDir: File): File {
+        val dir = File(filesDir, SHM_HOST_SUBDIR)
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        ensureDir(dir)
+        return dir
+    }
 
     /**
      * Soft ceiling on the bytes the `-b` arguments add to PRoot's argv. The

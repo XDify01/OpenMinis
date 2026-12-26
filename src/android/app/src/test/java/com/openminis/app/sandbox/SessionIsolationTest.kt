@@ -84,6 +84,8 @@ class SessionIsolationTest {
             assertEquals(File(filesDir, "display").absolutePath, built.mounts["/run/minis/display"])
             assertEquals(File(filesDir, "audio").absolutePath, built.mounts["/run/minis/audio"])
             assertTrue(File(filesDir, "display").isDirectory)
+            // glibc's shm_open needs /dev/shm, which Android does not have
+            assertEquals(File(filesDir, "shm").absolutePath, built.mounts["/dev/shm"])
         }
         assertEquals(com.openminis.app.display.DisplayMounts.GUEST_DIR, "/run/minis/display")
         assertEquals(com.openminis.app.audio.AudioMounts.GUEST_DIR, "/run/minis/audio")
@@ -167,5 +169,14 @@ class SessionIsolationTest {
         assertTrue(term.contains("buildInteractiveCommand(sessionId)"))
         assertTrue(term.contains("_outputBytes.emit(banner(sessionId).toByteArray())"))
         assertTrue(term.contains("Global terminal — not tied to any chat"))
+    }
+
+    @Test
+    fun `boot empties the shared memory directory`() {
+        val dir = File(filesDir, "shm").apply { mkdirs() }
+        File(dir, "wlroots-stale").writeText("x")
+        assertEquals(dir.absolutePath, SessionMounts.resetShm(filesDir).absolutePath)
+        assertTrue(dir.isDirectory)
+        assertEquals(0, dir.listFiles()!!.size)
     }
 }
