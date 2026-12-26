@@ -258,14 +258,33 @@ gpu_env() {
 }
 
 # The way of presenting that `vkcheck` / `vkcube` found to work, when the
-# default one crashed: only MESA_VK_WSI_DEBUG with known flags is taken.
+# default one crashed: only MINIS_VK_WSI=1 (the OpenMinis layer) or
+# MESA_VK_WSI_DEBUG with known flags is taken.
 VK_WSI_ENV=$STATE/vk-wsi.env
 vk_wsi_env() {
     [ -r "$VK_WSI_ENV" ] || return 0
+    if grep -qx 'MINIS_VK_WSI=1' "$VK_WSI_ENV" && [ -f "$LIBDIR/libVkLayer_minis_wsi.so" ]; then
+        echo "export MINIS_VK_WSI=1"
+        echo "export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET"
+        return 0
+    fi
     local v
     v=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
     [ -n "$v" ] && echo "export MESA_VK_WSI_DEBUG=$v"
     return 0
+}
+
+# The saved way's name, as vk_way_env knows it.
+saved_vk_way() {
+    local way=""
+    if [ -r "$VK_WSI_ENV" ]; then
+        if grep -qx 'MINIS_VK_WSI=1' "$VK_WSI_ENV"; then
+            way=layer
+        else
+            way=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
+        fi
+    fi
+    echo "${way:-default}"
 }
 
 # ---------------------------------------------------------------- Vulkan checks
@@ -274,23 +293,34 @@ vk_wsi_env() {
 # default lets the driver share its image with the compositor (dma-buf);
 # "linear" does the same without compressed tiling; "sw" renders into memory
 # the CPU copies into shared memory (slower, but it needs nothing from the
-# compositor's GPU side).
-VK_WAYS="default linear sw"
+# compositor's GPU side). "layer" is OpenMinis' own Vulkan layer: the
+# swapchain images are Android hardware buffers that go to the compositor as
+# dma-bufs, so no copy and none of Mesa's Wayland present code. With the
+# KGSL Turnip, Mesa's Wayland code presents through a CPU copy in every way;
+# its "default" and "linear" ways crash in it with Mesa 26.3.
+VK_WAYS="default linear layer sw"
 
 vk_way_env() {
     case "$1" in
-        default) echo "unset MESA_VK_WSI_DEBUG" ;;
-        *) echo "export MESA_VK_WSI_DEBUG=$1" ;;
+        default) echo "unset MESA_VK_WSI_DEBUG MINIS_VK_WSI" ;;
+        layer)
+            echo "unset MESA_VK_WSI_DEBUG"
+            echo "export MINIS_VK_WSI=1"
+            echo "export MINIS_HOST_WAYLAND_DISPLAY=$HOST_SOCKET"
+            # its log lines say whether it took the swapchain or stepped aside
+            echo "export MINIS_VK_WSI_DEBUG=1"
+            ;;
+        *) echo "unset MINIS_VK_WSI"; echo "export MESA_VK_WSI_DEBUG=$1" ;;
     esac
 }
 
 remember_vk_way() {
     mkdir -p "$STATE"
-    if [ "$1" = default ]; then
-        rm -f "$VK_WSI_ENV"
-    else
-        echo "MESA_VK_WSI_DEBUG=$1" > "$VK_WSI_ENV"
-    fi
+    case "$1" in
+        default) rm -f "$VK_WSI_ENV" ;;
+        layer) echo "MINIS_VK_WSI=1" > "$VK_WSI_ENV" ;;
+        *) echo "MESA_VK_WSI_DEBUG=$1" > "$VK_WSI_ENV" ;;
+    esac
 }
 
 # Runs vkcube one way inside the desktop; returns its exit status (128+N
@@ -386,6 +416,10 @@ cmd_vkcheck() {
     } >>"$VKCHECK_LOG" 2>&1
     local way code first=""
     for way in $VK_WAYS; do
+        if [ "$way" = layer ] && [ ! -f "$LIBDIR/libVkLayer_minis_wsi.so" ]; then
+            printf '%-8s %s\n' "$way" "not installed (minis-display setup builds it with vulkan-headers)"
+            continue
+        fi
         echo "--- vkcube, $way" >>"$VKCHECK_LOG"
         local mark
         mark=$(wc -l <"$VKCHECK_LOG")
@@ -411,9 +445,8 @@ cmd_vkcheck() {
 # vkcube as the desktop menu runs it: on a crash, the CPU-copy way.
 cmd_vkcube() {
     need_desktop
-    local way=default code
-    [ -r "$VK_WSI_ENV" ] && way=$(sed -n 's/^MESA_VK_WSI_DEBUG=\([a-z,]*\)$/\1/p' "$VK_WSI_ENV" | head -1)
-    [ -n "$way" ] || way=default
+    local way code
+    way=$(saved_vk_way)
     echo "=== $(date '+%F %T') minis-display vkcube ($way)" >>"$VKCHECK_LOG"
     try_vk_way "$way" "$@"
     code=$?
