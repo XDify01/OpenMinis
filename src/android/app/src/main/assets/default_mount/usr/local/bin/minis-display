@@ -319,6 +319,28 @@ try_vk_way() {
     ) >>"$VKCHECK_LOG" 2>&1; } 2>/dev/null
 }
 
+# Adds function names to the crash report lines that the last run appended
+# to $VKCHECK_LOG after line $1 ("... = /path/lib.so + 0xOFF"), with
+# addr2line when it is there (binutils). Return addresses point just past
+# the call, so they are looked up one byte earlier.
+symbolize_crash() {
+    local from=$1 line path off ret
+    command -v addr2line >/dev/null 2>&1 || {
+        echo "crashtrace: (install binutils for function names: pacman -S binutils)" >>"$VKCHECK_LOG"
+        return 0
+    }
+    tail -n +"$((from + 1))" "$VKCHECK_LOG" | grep -E '^crashtrace: (pc|return address|frame [0-9]+) 0x[0-9a-f]+ = /.* \+ 0x[0-9a-f]+$' |
+        while IFS= read -r line; do
+            path=${line#* = }
+            path=${path% + 0x*}
+            off=${line##* + }
+            [ -r "$path" ] || continue
+            case "$line" in crashtrace:\ pc\ *) ret=0 ;; *) ret=1 ;; esac
+            printf 'crashtrace:   %s -> %s\n' "${line#crashtrace: }" \
+                "$(addr2line -f -C -e "$path" "$(printf '0x%x' $((off - ret)))" 2>/dev/null | head -1)"
+        done >>"$VKCHECK_LOG"
+}
+
 need_desktop() {
     load_session_env
     if [ ! -S "$RUNTIME/$(guest_socket_name)" ]; then
@@ -354,8 +376,11 @@ cmd_vkcheck() {
     local way code first=""
     for way in $VK_WAYS; do
         echo "--- vkcube, $way" >>"$VKCHECK_LOG"
+        local mark
+        mark=$(wc -l <"$VKCHECK_LOG")
         VK_TIMEOUT=30 try_vk_way "$way" --c 120
         code=$?
+        [ "$code" -gt 128 ] && symbolize_crash "$mark"
         printf '%-8s %s\n' "$way" "$(describe_status "$code")"
         echo "--- vkcube, $way: $(describe_status "$code")" >>"$VKCHECK_LOG"
         [ "$code" = 0 ] && [ -z "$first" ] && first=$way
