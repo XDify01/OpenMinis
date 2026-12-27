@@ -65,6 +65,9 @@ struct wlh_platform_ops {
 	void (*pointer_lock)(void *p, bool locked);
 	void (*clients_changed)(void *p, int count);
 	void (*first_frame)(void *p, int slot);
+
+	/* Optional: a line about the slot's layers for minis-display-ctl stats. */
+	size_t (*stats_text)(void *p, int slot, char *buf, size_t size);
 };
 
 struct wlh_platform {

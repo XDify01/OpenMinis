@@ -114,6 +114,12 @@ static void hl_toplevel(void *p, int slot, const char *title, const char *app_id
 		title, app_id);
 }
 
+static void hl_first_frame(void *p, int slot)
+{
+	(void)p;
+	fprintf(stderr, "[headless] slot %d first frame shown\n", slot);
+}
+
 static void hl_text_input(void *p, bool en, uint32_t purpose, uint32_t hint)
 {
 	struct wlh_headless *hl = p;
@@ -149,6 +155,7 @@ static const struct wlh_platform_ops headless_ops = {
 	.alloc_host = hl_alloc_host,
 	.free_host = hl_free_host,
 	.toplevel_changed = hl_toplevel,
+	.first_frame = hl_first_frame,
 	.text_input = hl_text_input,
 	.guest_clipboard = hl_clipboard,
 	.pointer_lock = hl_pointer_lock,

@@ -21,6 +21,14 @@ struct wlh_android_slot {
 	struct ASurfaceControl *sc;
 	bool sc_visible;
 	void *cookie; /* wlh_buffer shown on sc */
+	/* the layer before the last window change, taken off screen with the
+	 * first frame on the new one */
+	struct ASurfaceControl *old_sc;
+	void *old_cookie;
+	/* for minis-display-ctl stats */
+	int32_t shown_w, shown_h;
+	uint64_t layers, windows;
+	uint64_t applied, completed; /* transactions; completed on a binder thread */
 };
 
 /* Callbacks into the UI (JNI), any thread. */
