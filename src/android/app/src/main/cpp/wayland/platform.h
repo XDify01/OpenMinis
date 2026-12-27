@@ -66,6 +66,11 @@ struct wlh_platform_ops {
 	void (*clients_changed)(void *p, int count);
 	void (*first_frame)(void *p, int slot);
 
+	/* Optional: write a small picture (PNG, every step-th pixel) of a host
+	 * buffer's current contents. Returns 0 or -errno; err says why not. */
+	int (*dump_host)(void *p, const struct wlh_host_buffer_desc *desc, const char *path, int step,
+		char *err, int err_len);
+
 	/* Optional: a line about the slot's layers for minis-display-ctl stats. */
 	size_t (*stats_text)(void *p, int slot, char *buf, size_t size);
 };

@@ -422,6 +422,33 @@ static void ap_hide_host(void *p, int i)
 	sc_api.txDelete(t);
 }
 
+/* A small picture of what a host buffer holds right now (it must allow CPU
+ * reads: the "Linear buffers only" setting asks for that). */
+static int ap_dump_host(void *p, const struct wlh_host_buffer_desc *d, const char *path, int step, char *err,
+	int err_len)
+{
+	(void)p;
+	AHardwareBuffer *b = d->handle;
+	if (!b) {
+		snprintf(err, (size_t)err_len, "no hardware buffer");
+		return -EINVAL;
+	}
+	AHardwareBuffer_Desc got;
+	AHardwareBuffer_describe(b, &got);
+	void *px = NULL;
+	int r = AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY, -1, NULL, &px);
+	if (r != 0 || !px) {
+		snprintf(err, (size_t)err_len, "the buffer cannot be read by the CPU (%d); turn on Linear buffers only", r);
+		return r < 0 ? r : -EINVAL;
+	}
+	r = wlh_write_png_scaled(path, px, (int32_t)got.width, (int32_t)got.height, (int32_t)got.stride * 4,
+		d->drm_format, step);
+	AHardwareBuffer_unlock(b, NULL);
+	if (r < 0)
+		snprintf(err, (size_t)err_len, "%s", strerror(-r));
+	return r;
+}
+
 static size_t ap_stats_text(void *p, int i, char *buf, size_t size)
 {
 	struct wlh_android *a = p;
@@ -650,6 +677,7 @@ static const struct wlh_platform_ops android_ops = {
 	.clients_changed = ap_clients,
 	.first_frame = ap_first_frame,
 	.stats_text = ap_stats_text,
+	.dump_host = ap_dump_host,
 };
 
 void wlh_android_init(struct wlh_android *a, struct wlh_comp *comp)

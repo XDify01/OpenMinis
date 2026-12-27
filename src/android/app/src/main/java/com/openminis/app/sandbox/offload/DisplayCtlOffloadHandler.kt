@@ -59,6 +59,29 @@ class DisplayCtlOffloadHandler(private val context: Context) : NativeOffloadHand
                 val text = WaylandHost.statsText()
                 NativeOffloadResult(0, if (text.isBlank()) "minis-display-ctl: the display host is not running\n" else text)
             }
+            "buffers" -> {
+                if (!WaylandHost.running.value) {
+                    return NativeOffloadResult(1, "minis-display-ctl: the display host is not running\n")
+                }
+                val dir = java.io.File(DisplayMounts.hostDir(app), "buffers")
+                dir.mkdirs()
+                dir.listFiles()?.forEach { it.delete() }
+                WaylandHost.dumpBuffers(dir.absolutePath)
+                // the server thread writes them; give it a moment
+                val list = java.io.File(dir, "buffers.txt")
+                var waited = 0
+                while (!list.isFile && waited < 3000) {
+                    Thread.sleep(100)
+                    waited += 100
+                }
+                Thread.sleep(300)
+                val guest = DisplayMounts.GUEST_DIR + "/buffers"
+                NativeOffloadResult(
+                    0,
+                    (if (list.isFile) list.readText() else "minis-display-ctl: no answer from the display host yet\n") +
+                        "pictures (every 4th pixel): $guest/buffer-N.png\n",
+                )
+            }
             else -> NativeOffloadResult(2, "minis-display-ctl: unknown subcommand '$sub'\n$HELP")
         }
     }
@@ -98,6 +121,8 @@ Usage:
   minis-display-ctl open       bring up the desktop screen
   minis-display-ctl logs       last output of the guest compositor
   minis-display-ctl stats      frame counters per screen (run twice to see what changes)
+  minis-display-ctl buffers    list the desktop's host buffers and save a small picture of each
+                               in /run/minis/display/buffers
 
 Normally used through minis-display in the guest.
 """

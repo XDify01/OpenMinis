@@ -158,6 +158,9 @@ object WaylandHost {
     fun reloadKeymap() = withHandle { nativeReloadKeymap(it) }
     fun dumpStats() = withHandle { nativeDumpStats(it) }
 
+    /** Writes buffers.txt and a small picture of each host buffer into [dir] (server thread, shortly after). */
+    fun dumpBuffers(dir: String) = withHandle { nativeDumpBuffers(it, dir) }
+
     /** Frame counters per screen, one line each; empty when the host is not running. */
     fun statsText(): String {
         val h = handle
@@ -238,6 +241,7 @@ object WaylandHost {
     private external fun nativeSetHostClipboard(handle: Long, text: String)
     private external fun nativeReloadKeymap(handle: Long)
     private external fun nativeDumpStats(handle: Long)
+    private external fun nativeDumpBuffers(handle: Long, dir: String)
     private external fun nativeStatsText(handle: Long): String?
 
     @JvmStatic private external fun nativeHostChecks(): String?

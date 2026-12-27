@@ -10,4 +10,4 @@ add_executable(wlhost-headless
   wlhost_headless.c
   ${W}/server.c ${W}/comp.c ${W}/output.c ${W}/shm.c ${W}/dmabuf.c ${W}/pool.c
   ${W}/xdg.c ${W}/seat.c ${W}/helper.c ${W}/platform_headless.c ${W}/protocol/protocol.c)
-target_link_libraries(wlhost-headless pthread)
+target_link_libraries(wlhost-headless pthread z)

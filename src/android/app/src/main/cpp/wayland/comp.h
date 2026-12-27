@@ -42,6 +42,11 @@ struct wlh_pool_buffer {
 	struct wl_object *obj; /* minis_android_buffer_v1, NULL once destroyed */
 	int refs; /* the protocol object + wl_buffers wrapping it */
 	struct wl_link link; /* comp->pool_buffers */
+	/* for minis-display buffers */
+	unsigned id; /* 1, 2, ... in allocation order */
+	unsigned client; /* client index */
+	uint64_t made_at; /* comp->frames_shown when allocated */
+	uint64_t shown, last_shown; /* times on screen; comp->frames_shown at the last */
 };
 void wlh_pool_buffer_unref(struct wlh_pool_buffer *pb);
 
@@ -174,6 +179,7 @@ struct wlh_slot {
 	uint64_t frames_refused; /* the platform could not show a zero-copy frame */
 	uint64_t windows; /* window attach/resize notices from the UI */
 	int32_t shown_w, shown_h; /* size of the last buffer shown */
+	const struct wlh_pool_buffer *shown_host; /* last host buffer shown (compared only) */
 	/* damage history for the copy path: buffers in the window have
 	 * unknown age, so copy the union of the last few damages */
 	struct wlh_rect damage_hist[WLH_DAMAGE_HISTORY];
@@ -255,6 +261,7 @@ enum wlh_cmd_type {
 	WLH_CMD_KEYMAP_RELOAD,
 	WLH_CMD_DUMP_STATS,
 	WLH_CMD_POINTER_LOCK_ACTIVE,
+	WLH_CMD_DUMP_BUFFERS, /* text = directory: buffers.txt and a picture of each host buffer */
 };
 
 struct wlh_cmd {
@@ -285,6 +292,9 @@ struct wlh_comp {
 	struct wlh_cmd *cmd_head, *cmd_tail;
 	int toplevel_count;
 	uint64_t start_ns;
+	/* host buffers: allocated / freed so far, frames shown from them */
+	unsigned pool_made, pool_freed;
+	uint64_t frames_shown;
 	bool text_input_active;
 };
 
@@ -350,6 +360,10 @@ void wlh_pool_buffer_released(struct wlh_comp *comp, struct wlh_buffer *b, int r
 #define WLH_DRM_ARGB8888 WLH_FOURCC('A', 'R', '2', '4')
 #define WLH_DRM_XBGR8888 WLH_FOURCC('X', 'B', '2', '4')
 #define WLH_DRM_ABGR8888 WLH_FOURCC('A', 'B', '2', '4')
+
+/* Write every step-th pixel of a 32-bit picture as a PNG. */
+int wlh_write_png_scaled(const char *path, const void *pixels, int32_t width, int32_t height,
+	int32_t stride_bytes, uint32_t drm_format, int step);
 #define WLH_DRM_RGB565 WLH_FOURCC('R', 'G', '1', '6')
 #define WLH_MOD_LINEAR 0ull
 #define WLH_MOD_INVALID 0x00ffffffffffffffull

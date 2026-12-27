@@ -20,6 +20,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <zlib.h>
 
 /* ------------------------------------------------------------------ rects */
 
@@ -93,6 +94,7 @@ void wlh_comp_post(struct wlh_comp *comp, struct wlh_cmd *cmd)
 
 static void slot_present_current(struct wlh_comp *comp, struct wlh_slot *slot);
 static void fire_frame_callbacks(struct wlh_comp *comp, int slot, uint64_t t_ns);
+static void dump_buffers(struct wlh_comp *comp, const char *dir);
 
 static void handle_cmd(struct wlh_comp *comp, struct wlh_cmd *c)
 {
@@ -220,6 +222,9 @@ static void handle_cmd(struct wlh_comp *comp, struct wlh_cmd *c)
 		break;
 	case WLH_CMD_POINTER_LOCK_ACTIVE:
 		wlh_seat_set_lock_active(comp, c->i[0] != 0);
+		break;
+	case WLH_CMD_DUMP_BUFFERS:
+		dump_buffers(comp, c->text);
 		break;
 	case WLH_CMD_DUMP_STATS:
 		for (int i = 0; i < WLH_MAX_SLOTS; i++) {
@@ -409,6 +414,124 @@ static void fire_frame_callbacks(struct wlh_comp *comp, int slot_idx, uint64_t t
 			}
 		}
 	}
+}
+
+/* ------------------------------------------------------- buffer dump */
+
+static void png_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t len)
+{
+	uint8_t hdr[8] = { (uint8_t)(len >> 24), (uint8_t)(len >> 16), (uint8_t)(len >> 8), (uint8_t)len,
+			   (uint8_t)type[0], (uint8_t)type[1], (uint8_t)type[2], (uint8_t)type[3] };
+	fwrite(hdr, 1, 8, f);
+	if (len)
+		fwrite(data, 1, len, f);
+	uLong crc = crc32(0L, hdr + 4, 4);
+	if (len)
+		crc = crc32(crc, data, len);
+	uint8_t c[4] = { (uint8_t)(crc >> 24), (uint8_t)(crc >> 16), (uint8_t)(crc >> 8), (uint8_t)crc };
+	fwrite(c, 1, 4, f);
+}
+
+int wlh_write_png_scaled(const char *path, const void *pixels, int32_t width, int32_t height,
+	int32_t stride_bytes, uint32_t drm_format, int step)
+{
+	if (step < 1)
+		step = 1;
+	uint32_t ow = (uint32_t)((width + step - 1) / step), oh = (uint32_t)((height + step - 1) / step);
+	size_t raw_len = (size_t)oh * (1 + (size_t)ow * 3);
+	uint8_t *raw = malloc(raw_len);
+	if (!raw)
+		return -ENOMEM;
+	/* XRGB/ARGB: memory order B G R A; XBGR/ABGR: R G B A */
+	bool rgb_order = drm_format == WLH_DRM_XBGR8888 || drm_format == WLH_DRM_ABGR8888;
+	uint8_t *o = raw;
+	for (int32_t y = 0; y < height; y += step) {
+		const uint8_t *src = (const uint8_t *)pixels + (size_t)y * (size_t)stride_bytes;
+		*o++ = 0; /* filter: none */
+		for (int32_t x = 0; x < width; x += step) {
+			const uint8_t *px = src + (size_t)x * 4;
+			*o++ = rgb_order ? px[0] : px[2];
+			*o++ = px[1];
+			*o++ = rgb_order ? px[2] : px[0];
+		}
+	}
+	uLongf zlen = compressBound((uLong)raw_len);
+	uint8_t *z = malloc(zlen);
+	if (!z || compress2(z, &zlen, raw, (uLong)raw_len, 6) != Z_OK) {
+		free(raw);
+		free(z);
+		return -EIO;
+	}
+	free(raw);
+	FILE *f = fopen(path, "wb");
+	if (!f) {
+		int e = errno;
+		free(z);
+		return -e;
+	}
+	static const uint8_t sig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+	fwrite(sig, 1, 8, f);
+	uint8_t ihdr[13] = { (uint8_t)(ow >> 24), (uint8_t)(ow >> 16), (uint8_t)(ow >> 8), (uint8_t)ow,
+			     (uint8_t)(oh >> 24), (uint8_t)(oh >> 16), (uint8_t)(oh >> 8), (uint8_t)oh,
+			     8, 2, 0, 0, 0 }; /* 8-bit RGB */
+	png_chunk(f, "IHDR", ihdr, 13);
+	png_chunk(f, "IDAT", z, (uint32_t)zlen);
+	png_chunk(f, "IEND", NULL, 0);
+	free(z);
+	return fclose(f) == 0 ? 0 : -errno;
+}
+
+/* minis-display buffers: one line per host buffer in buffers.txt and a
+ * small picture of each, so a desktop start that flickers can be compared
+ * with one that does not (which buffer holds the old picture, when it was
+ * made, how often it is shown). Server thread. */
+static void dump_buffers(struct wlh_comp *comp, const char *dir)
+{
+	if (!dir || !*dir)
+		return;
+	mkdir(dir, 0755);
+	char path[512];
+	snprintf(path, sizeof(path), "%s/buffers.txt", dir);
+	FILE *f = fopen(path, "w");
+	if (!f) {
+		wlh_log(WLH_WARN, "buffer dump: cannot write %s: %s", path, strerror(errno));
+		return;
+	}
+	fprintf(f, "host buffers: %u made, %u freed, %llu frames shown from them\n", comp->pool_made, comp->pool_freed,
+		(unsigned long long)comp->frames_shown);
+	for (int i = 0; i < WLH_MAX_SLOTS; i++) {
+		const struct wlh_slot *sl = &comp->slots[i];
+		if (sl->has_window || sl->frames_presented)
+			fprintf(f, "slot %d: window %dx%d, last frame %dx%d, frames presented %llu\n", i, sl->width_px,
+				sl->height_px, sl->shown_w, sl->shown_h, (unsigned long long)sl->frames_presented);
+	}
+	const struct wlh_platform_ops *ops = comp->platform->ops;
+	struct wl_link *pos;
+	for (pos = comp->pool_buffers.next; pos != &comp->pool_buffers; pos = pos->next) {
+		struct wlh_pool_buffer *pb = wl_container_of(pos, struct wlh_pool_buffer, link);
+		bool on_screen = false;
+		for (int i = 0; i < WLH_MAX_SLOTS; i++)
+			if (comp->slots[i].shown_host == pb)
+				on_screen = true;
+		char pic[512], err[128] = "";
+		snprintf(pic, sizeof(pic), "%s/buffer-%u.png", dir, pb->id);
+		int r = ops->dump_host ? ops->dump_host(comp->platform->data, &pb->desc, pic, 4, err, sizeof(err))
+				       : -ENOTSUP;
+		char what[160];
+		if (r == 0)
+			snprintf(what, sizeof(what), "buffer-%u.png", pb->id);
+		else
+			snprintf(what, sizeof(what), "not taken (%s)", err[0] ? err : strerror(-r));
+		fprintf(f,
+			"buffer %u: client %u, %dx%d fourcc 0x%08x modifier 0x%llx stride %u, made after %llu frames, "
+			"shown %llu times, last at frame %llu%s; picture %s\n",
+			pb->id, pb->client, pb->desc.width, pb->desc.height, pb->desc.drm_format,
+			(unsigned long long)pb->desc.modifier, pb->desc.strides[0], (unsigned long long)pb->made_at,
+			(unsigned long long)pb->shown, (unsigned long long)pb->last_shown,
+			on_screen ? " (on screen now)" : "", what);
+	}
+	fclose(f);
+	wlh_log(WLH_INFO, "buffer dump written to %s", dir);
 }
 
 /* ----------------------------------------------------------------- region */
@@ -952,6 +1075,10 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 		if (ops->present_host(comp->platform->data, slot->index, b->host->desc.handle,
 			b->width, b->height, acquire_fence, b)) {
 			slot->frames_zero_copy++;
+			comp->frames_shown++;
+			b->host->shown++;
+			b->host->last_shown = comp->frames_shown;
+			slot->shown_host = b->host;
 			slot->shown_w = b->width;
 			slot->shown_h = b->height;
 			note_path(slot, 1);

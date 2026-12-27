@@ -114,6 +114,21 @@ static void hl_toplevel(void *p, int slot, const char *title, const char *app_id
 		title, app_id);
 }
 
+static int hl_dump_host(void *p, const struct wlh_host_buffer_desc *d, const char *path, int step, char *err,
+	int err_len)
+{
+	(void)p;
+	size_t size = (size_t)d->strides[0] * (size_t)d->height;
+	void *m = mmap(NULL, size, PROT_READ, MAP_SHARED, d->fds[0], 0);
+	if (m == MAP_FAILED) {
+		snprintf(err, (size_t)err_len, "mmap: %s", strerror(errno));
+		return -errno;
+	}
+	int r = wlh_write_png_scaled(path, m, d->width, d->height, (int32_t)d->strides[0], d->drm_format, step);
+	munmap(m, size);
+	return r;
+}
+
 static void hl_first_frame(void *p, int slot)
 {
 	(void)p;
@@ -156,6 +171,7 @@ static const struct wlh_platform_ops headless_ops = {
 	.free_host = hl_free_host,
 	.toplevel_changed = hl_toplevel,
 	.first_frame = hl_first_frame,
+	.dump_host = hl_dump_host,
 	.text_input = hl_text_input,
 	.guest_clipboard = hl_clipboard,
 	.pointer_lock = hl_pointer_lock,
