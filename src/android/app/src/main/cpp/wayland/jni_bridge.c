@@ -563,7 +563,7 @@ JNIEXPORT jstring JNICALL FN(nativeStatsText)(JNIEnv *env, jobject self, jlong p
 {
 	(void)self;
 	/* Counters only: read without the server thread's lock, a frame off at worst. */
-	char buf[1024];
+	char buf[2048];
 	wlh_comp_stats_text(&HOST(ptr)->comp, buf, sizeof(buf));
 	return jstr(env, buf);
 }
