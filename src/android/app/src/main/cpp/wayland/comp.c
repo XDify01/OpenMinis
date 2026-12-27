@@ -502,9 +502,19 @@ static void dump_buffers(struct wlh_comp *comp, const char *dir)
 		(unsigned long long)comp->frames_shown);
 	for (int i = 0; i < WLH_MAX_SLOTS; i++) {
 		const struct wlh_slot *sl = &comp->slots[i];
-		if (sl->has_window || sl->frames_presented)
+		if (sl->has_window || sl->frames_presented) {
 			fprintf(f, "slot %d: window %dx%d, last frame %dx%d, frames presented %llu\n", i, sl->width_px,
 				sl->height_px, sl->shown_w, sl->shown_h, (unsigned long long)sl->frames_presented);
+			unsigned n = sl->commit_log_next < 48 ? sl->commit_log_next : 48;
+			if (n)
+				fprintf(f, "slot %d: last %u frames from the desktop, oldest first "
+					   "(buffer, size, configured size; s shown, k kept off, r not shown):\n", i, n);
+			for (unsigned k = 0; k < n; k++) {
+				const struct wlh_commit_note *c = &sl->commit_log[(sl->commit_log_next - n + k) % 48];
+				fprintf(f, "  %c buffer %u %dx%d (configured %dx%d)\n", c->what, c->host_id, c->w, c->h,
+					c->cfg_w, c->cfg_h);
+			}
+		}
 	}
 	const struct wlh_platform_ops *ops = comp->platform->ops;
 	struct wl_link *pos;
@@ -1042,13 +1052,14 @@ size_t wlh_comp_stats_text(const struct wlh_comp *comp, char *buf, size_t size)
 			"slot %d: window %dx%d%s, presented %llu, zero copy %llu, copied %llu, dropped %llu, "
 			"switches between zero copy and copy %llu\n"
 			"slot %d: frames sent by the desktop %llu, refused by Android %llu, last frame %dx%d, "
-			"window changes %llu, old-size frames kept off the screen %llu%s\n",
+			"window changes %llu, old-size frames kept off the screen %llu (last %dx%d, configured %dx%d)%s\n",
 			i, s->width_px, s->height_px, s->visible ? "" : " (hidden)",
 			(unsigned long long)s->frames_presented, (unsigned long long)s->frames_zero_copy,
 			(unsigned long long)s->frames_copied, (unsigned long long)s->frames_dropped,
 			(unsigned long long)s->path_switches,
 			i, (unsigned long long)s->commits, (unsigned long long)s->frames_refused,
 			s->shown_w, s->shown_h, (unsigned long long)s->windows, (unsigned long long)s->frames_wrong_size,
+			s->kept_w, s->kept_h, s->kept_cfg_w, s->kept_cfg_h,
 			s->first_frame_due ? ", waiting for the first frame" : "");
 		if (w < 0)
 			break;
@@ -1157,14 +1168,15 @@ static void slot_frame_shown(struct wlh_comp *comp, struct wlh_slot *slot)
 		comp->platform->ops->first_frame(comp->platform->data, slot->index);
 }
 
-/* A wlroots desktop on the phone sometimes keeps sending one buffer from
- * before its first resize (1280x720 against a 1080x2340 screen) between its
- * right-sized frames: an old black picture flashed on every key press. Once
- * a frame of the configured size was shown, frames of another size are kept
- * off the screen (the last good one stays), as long as the client has
- * answered the configure. A long run of them means the client really
- * changed size, so it is shown after all. */
-#define WLH_WRONG_SIZE_RUN_MAX 30
+/* A wlroots desktop on the phone sometimes sends frames of an old size
+ * (1280x720, from before its first resize) between its right-sized frames:
+ * an old black picture flashed on every key press. Once a frame of the
+ * configured size was shown, frames of another size are kept off the screen
+ * while the configure is still that size (the last good frame stays), and
+ * the client is configured again. A short run of them is all that is kept:
+ * after that they are shown, so the screen never holds an old picture for
+ * long. */
+#define WLH_WRONG_SIZE_RUN_MAX 4
 
 static bool frame_fits(const struct wlh_surface *s)
 {
@@ -1181,9 +1193,22 @@ static bool keep_off_screen(struct wlh_slot *slot, const struct wlh_surface *s, 
 	const struct wlh_xdg_surface *x = s->xdg;
 	if (fits || !slot->shown_fits || !x)
 		return false;
-	if (x->pending_serial && x->acked_serial < x->pending_serial)
-		return false; /* mid-resize: the client has not answered yet */
+	/* only while we still ask for the size of the last good frame: after
+	 * a real resize the old-size frames are the best there is */
+	if (x->cfg_w != slot->good_w || x->cfg_h != slot->good_h)
+		return false;
 	return slot->wrong_size_run < WLH_WRONG_SIZE_RUN_MAX;
+}
+
+static void note_commit(struct wlh_slot *slot, const struct wlh_surface *s, char what)
+{
+	struct wlh_commit_note *n = &slot->commit_log[slot->commit_log_next++ % 48];
+	const struct wlh_buffer *b = s->current.buffer;
+	n->host_id = b && b->host ? b->host->id : 0;
+	wlh_surface_logical_size(s, &n->w, &n->h);
+	n->cfg_w = s->xdg ? s->xdg->cfg_w : 0;
+	n->cfg_h = s->xdg ? s->xdg->cfg_h : 0;
+	n->what = what;
 }
 
 static void slot_present_current(struct wlh_comp *comp, struct wlh_slot *slot)
@@ -1196,6 +1221,8 @@ static void slot_present_current(struct wlh_comp *comp, struct wlh_slot *slot)
 		return; /* the last good frame stays */
 	if (slot_present_buffer(comp, slot, s, true, -1)) {
 		slot->shown_fits = fits;
+		if (fits)
+			wlh_surface_logical_size(s, &slot->good_w, &slot->good_h);
 		slot_frame_shown(comp, slot);
 	}
 }
@@ -1283,18 +1310,22 @@ void wlh_comp_surface_committed(struct wlh_comp *comp, struct wlh_surface *s)
 	s->current.acquire_fence = -1;
 	slot->commits++;
 	bool fits = frame_fits(s);
-	/* before check_configured_size: a stale buffer is not a reason to
-	 * configure the client again (and the new configure would make it
-	 * look mid-resize) */
 	if (keep_off_screen(slot, s, fits)) {
 		int32_t w, h;
 		wlh_surface_logical_size(s, &w, &h);
+		slot->kept_w = w;
+		slot->kept_h = h;
+		slot->kept_cfg_w = x->cfg_w;
+		slot->kept_cfg_h = x->cfg_h;
 		if (slot->frames_wrong_size++ < 5 || slot->frames_wrong_size % 100 == 0)
 			wlh_log(WLH_INFO, "slot %d: kept a %dx%d frame off the screen (configured %dx%d, %llu so far)",
 				slot->index, w, h, x->cfg_w, x->cfg_h, (unsigned long long)slot->frames_wrong_size);
 		slot->wrong_size_run++;
+		note_commit(slot, s, 'k');
 		if (fence >= 0)
 			close(fence);
+		/* ask for the right size again (at most a few times in a row) */
+		check_configured_size(comp, slot, s);
 		/* the client is told it was shown, so it keeps drawing; the
 		 * buffer goes back to it with the next commit */
 		slot->frame_pending = true;
@@ -1305,7 +1336,12 @@ void wlh_comp_surface_committed(struct wlh_comp *comp, struct wlh_surface *s)
 	if (slot_present_buffer(comp, slot, s, false, fence)) {
 		slot->frames_presented++;
 		slot->shown_fits = fits;
+		if (fits)
+			wlh_surface_logical_size(s, &slot->good_w, &slot->good_h);
+		note_commit(slot, s, 's');
 		slot_frame_shown(comp, slot);
+	} else {
+		note_commit(slot, s, 'r');
 	}
 }
 

@@ -216,15 +216,25 @@ minis-open /var/minis/shared/flicker/buffer-10.png  # use a number from the list
 ```
 
 On the first capture from a start that flickered, one buffer was still the
-1280x720 one labwc makes before its first resize, and labwc kept sending it
-between its 1080x2340 frames (the black flash on each key press). The host
-now keeps frames of another size than the screen off the screen once a
-right-sized frame was shown; `minis-display stats` counts them as "old-size
-frames kept off the screen" (a long run of them is shown after all, as a real
-size change). A buffer whose picture is the old black frame while it keeps
-being shown at the right size would instead mean the GPU's drawing never
-reaches that buffer. Pictures need **Linear
-buffers only** on (the default), so the app can read them.
+1280x720 one labwc makes before its first resize, and labwc kept sending
+frames of that size between its 1080x2340 frames (the black flash on each
+key press). The host keeps up to 4 such frames in a row off the screen and
+asks labwc for the right size again; `minis-display stats` counts them as
+"old-size frames kept off the screen", with the last size seen and the size
+asked for. `buffers.txt` ends each screen's part with its last 48 frames:
+which buffer, its size, the size asked for, and whether it was shown (s),
+kept off (k) or not shown (r).
+
+To see why labwc draws at another size, turn on **Debug logging** in the
+desktop settings, start the desktop, type until it misbehaves, then:
+
+```
+minis-display buffers > /var/minis/shared/flicker/buffers.txt
+grep -E 'mode|scale|swapchain|empty buffer|Output|output' /var/log/minis-display/compositor.log | tail -80 > /var/minis/shared/flicker/labwc.txt
+```
+
+If the compositor crashes, the report is in compositor.log: the lines
+starting with `crashtrace:` (function names need `pacman -S binutils`).
 
 To find which part of the desktop causes it, one at a time:
 
