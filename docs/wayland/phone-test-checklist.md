@@ -178,15 +178,26 @@ stays put, the desktop stopped drawing; if it climbs but "taken by Android"
 falls behind "sent to Android", Android is not showing the frames; if
 "refused by Android" climbs, the app could not make its layer.
 
-Each resize, keyboard or split-screen change now moves the desktop to a new
-Android layer and takes the old one off screen with the first new frame
-(before, an old layer could stay on screen with an old picture, the likely
-source of the black frame with only the mouse arrow).
+Each resize, keyboard or split-screen change moves the desktop to a new
+Android layer and takes the old one off screen with the first new frame.
 
-If the picture is still black or flickers, ask labwc to redraw everything on
-each frame, to tell a drawing problem from a showing problem: add the line
-`WLR_SCENE_DEBUG_DAMAGE=rerender` to `~/.config/labwc/environment`, then stop
-and start the desktop (remove the line afterwards; it costs battery).
+The flicker that comes and goes with none of these counters moving is inside
+the desktop's own buffers: labwc redraws only what changed and trusts the
+rest of a buffer to still hold an older frame, and on the phone some buffers
+come back black (the black frame with only the mouse arrow). The zero-copy
+shim therefore has labwc draw the whole screen on every frame that changes;
+`grep minis-wlshim /var/log/minis-display/compositor.log` shows "whole output
+drawn on every frame that changes" and "frames finish on the GPU before they
+are sent". To compare with the old behaviour:
+
+```
+touch /var/lib/minis-display/partial-redraw   # then stop and start the desktop
+rm /var/lib/minis-display/partial-redraw      # back to full redraws
+```
+
+If it still flickers with full redraws, the GPU's drawing does not reach the
+buffer in time; turn off **Linear buffers only** in the desktop settings and
+try again, and send the stats and the `minis-wlshim` lines.
 
 To find which part of the desktop causes it, one at a time:
 
