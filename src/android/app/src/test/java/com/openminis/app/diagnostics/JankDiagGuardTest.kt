@@ -39,11 +39,21 @@ class JankDiagGuardTest {
     }
 
     @Test fun `the looper printer only stores timestamps`() {
-        val printer = body("private fun installLooperMonitor()")
+        val printer = body("private val looperMonitor = android.util.Printer")
         assertFalse(printer.contains("AppLogger."))
         assertFalse(printer.contains("stackTrace"))
         assertFalse(printer.contains("File("))
         assertTrue("a long message is handed to the background thread", printer.contains("bg.post { reportStall("))
+    }
+
+    @Test fun `the looper printer and the watchdog run only while an activity is resumed`() {
+        // [battery] They kept waking the process in the background.
+        val mon = body("private fun setForegroundMonitoring(")
+        assertTrue(mon.contains("setMessageLogging(if (on) looperMonitor else null)"))
+        assertFalse("not installed at start", body("fun start(application: Application)").contains("setMessageLogging"))
+        assertTrue(body("override fun onActivityResumed(").contains("if (resumed.incrementAndGet() == 1) setForegroundMonitoring(true)"))
+        assertTrue(body("override fun onActivityPaused(").contains("if (resumed.decrementAndGet() == 0) setForegroundMonitoring(false)"))
+        assertTrue(body("private val watchdog = object : Runnable").contains("watchdogRunning = false // setForegroundMonitoring starts it again"))
     }
 
     @Test fun `frame metrics arrive on the background handler and are never logged per frame`() {

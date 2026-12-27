@@ -979,6 +979,7 @@ static bool slot_present_buffer(struct wlh_comp *comp, struct wlh_slot *slot, st
 	struct wlh_rect u = { 0, 0, 0, 0 };
 	for (int i = 0; i < WLH_DAMAGE_HISTORY; i++)
 		wlh_rect_union(&u, &slot->damage_hist[i]);
+	wlh_rect_clip(&u, b->width, b->height); /* the history can hold rects of a larger earlier buffer */
 	if (full || slot->full_copies_left > 0) {
 		if (slot->full_copies_left > 0)
 			slot->full_copies_left--;

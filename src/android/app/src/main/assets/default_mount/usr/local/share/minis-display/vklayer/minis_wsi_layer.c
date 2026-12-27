@@ -315,6 +315,7 @@ struct swapchain {
 	struct wl_surface *surface; /* wrapper of the app's surface, on our queue */
 	struct zwp_linux_dmabuf_v1 *dmabuf;
 	struct wl_callback *frame;
+	uint64_t frame_asked_ms; /* when [frame] was requested */
 	VkPresentModeKHR mode;
 	VkExtent2D extent;
 	uint32_t drm_format;
@@ -810,13 +811,23 @@ static VkResult present_one(struct dev *d, VkQueue queue, struct swapchain *sc, 
 		*waited = true;
 	}
 	pthread_mutex_lock(&sc->lock);
-	/* FIFO: one frame per compositor frame callback (bounded, so a hidden
-	 * window does not freeze the app). */
-	if (sc->mode == VK_PRESENT_MODE_FIFO_KHR || sc->mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR) {
-		uint64_t until = now_ms() + 100;
-		while (sc->frame && now_ms() < until)
-			if (dispatch_queue_timeout(sc->dpy, sc->queue, (int)(until - now_ms())) < 0)
-				break;
+	/* FIFO: one frame per compositor frame callback, bounded so a hidden
+	 * window does not freeze the app. The host holds frame callbacks while
+	 * the desktop is not on screen; a callback outstanding for over 100 ms
+	 * means that, and then every mode waits up to a second, so a game or
+	 * vkcube left running behind another screen draws about one frame a
+	 * second instead of ten (or as fast as it can, in MAILBOX/IMMEDIATE),
+	 * which kept the GPU and the CPU busy in the background. */
+	if (sc->frame) {
+		bool fifo = sc->mode == VK_PRESENT_MODE_FIFO_KHR || sc->mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+		uint64_t now = now_ms();
+		bool hidden = now - sc->frame_asked_ms >= 100;
+		if (fifo || hidden) {
+			uint64_t until = now + (hidden ? 1000 : 100);
+			for (uint64_t t = now; sc->frame && t < until; t = now_ms())
+				if (dispatch_queue_timeout(sc->dpy, sc->queue, (int)(until - t)) < 0)
+					break;
+		}
 	}
 	struct image *im = &sc->images[index];
 	im->acquired = false;
@@ -825,6 +836,7 @@ static VkResult present_one(struct dev *d, VkQueue queue, struct swapchain *sc, 
 	wl_surface_damage_buffer(sc->surface, 0, 0, INT32_MAX, INT32_MAX);
 	if (!sc->frame) {
 		sc->frame = wl_surface_frame(sc->surface);
+		sc->frame_asked_ms = now_ms();
 		wl_callback_add_listener(sc->frame, &frame_listener, sc);
 	}
 	wl_surface_commit(sc->surface);

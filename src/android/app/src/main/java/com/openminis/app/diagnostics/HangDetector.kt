@@ -51,6 +51,10 @@ object HangDetector {
     /** Heartbeat cadence — how often the watchdog pings the main thread. */
     private const val HEARTBEAT_INTERVAL_MS = 1_000L
 
+    /** The watchdog's tick while it watches, and while the app is in the background. */
+    private const val WATCH_TICK_MS = 500L
+    internal const val BACKGROUND_TICK_MS = 5_000L
+
     /** A hang fires once the main thread has missed a heartbeat for this long. */
     private const val HANG_THRESHOLD_MS = 3_000L
 
@@ -197,9 +201,9 @@ object HangDetector {
     }
 
     /**
-     * [T-hang-background-freeze review] The watchdog's own loop sleeps 500 ms;
-     * a tick gap longer than this means the watchdog itself was not running -
-     * the process was frozen (cached-apps freezer) or suspended - not that the
+     * [T-hang-background-freeze review] The watchdog's own loop sleeps 500 ms
+     * (5 s in the background); a tick gap longer than this past the sleep
+     * means the watchdog itself was not running - the process was frozen (cached-apps freezer) or suspended - not that the
      * main thread was stuck, which never stops this thread. Well above
      * scheduling jitter under load; the freezer only acts after ~10 s cached.
      */
@@ -249,6 +253,7 @@ object HangDetector {
                         if (fg && backgrounded) lastHeartbeatAt.set(SystemClock.uptimeMillis())
                         if (backgrounded == !fg) return@LifecycleEventObserver // no change
                         backgrounded = !fg
+                        if (fg) scheduleHeartbeat() // [battery] it may have stopped in the background
                         println("[T-HANG-DIAG] HangDetector ${if (fg) "foreground - watching" else "background - gaps not counted"}")
                     },
                 )
@@ -326,11 +331,29 @@ object HangDetector {
 
     // -- internals -----------------------------------------------------------
 
+    /**
+     * [battery] True while the watchdog judges nothing: the app is in the
+     * background and none of its activities is visible (see watchLoop). The
+     * heartbeat stops then and starts again when the watchdog resumes; before,
+     * the two woke the process three times a second for as long as it lived,
+     * with foreground services keeping it awake in the background.
+     * Written by the watchdog thread.
+     */
+    @Volatile private var watchQuiet = false
+
+    /** Main thread only. */
+    private var heartbeatPosted = false
+
     private fun scheduleHeartbeat() {
-        mainHandler.postDelayed({
-            lastHeartbeatAt.set(SystemClock.uptimeMillis())
-            scheduleHeartbeat()
-        }, HEARTBEAT_INTERVAL_MS)
+        if (heartbeatPosted) return
+        heartbeatPosted = true
+        mainHandler.postDelayed(heartbeat, HEARTBEAT_INTERVAL_MS)
+    }
+
+    private val heartbeat = Runnable {
+        lastHeartbeatAt.set(SystemClock.uptimeMillis())
+        heartbeatPosted = false
+        if (!watchQuiet) scheduleHeartbeat()
     }
 
     private fun watchLoop() {
@@ -354,8 +377,9 @@ object HangDetector {
         var lastTickAt = SystemClock.uptimeMillis()
         var resumedAt = 0L
         while (true) {
+            val tickMs = if (watchQuiet) BACKGROUND_TICK_MS else WATCH_TICK_MS
             try {
-                Thread.sleep(500)
+                Thread.sleep(tickMs)
             } catch (e: InterruptedException) {
                 return
             }
@@ -366,9 +390,23 @@ object HangDetector {
             val now = SystemClock.uptimeMillis()
             val tickGap = now - lastTickAt
             lastTickAt = now
-            if (tickGap > WATCHDOG_SUSPENDED_MS) {
+            if (tickGap > tickMs + WATCHDOG_SUSPENDED_MS) {
                 resumedAt = now
                 println("[T-HANG-DIAG] HangDetector watchdog was suspended ${tickGap}ms (process frozen) - that time is not a hang")
+            }
+            // [battery] Nothing the watchdog sees in the background is a hang
+            // the user saw (notAHangReason), so in the background it skips the
+            // judging and ticks slowly. Back on screen the gap is measured
+            // from here, as after a suspension: the heartbeat was stopped.
+            // A hang that began in the background is still caught once an
+            // activity is visible (asked of the system, not the flag).
+            val wasQuiet = watchQuiet
+            val quiet = !hangActive && bg && !visibleNow()
+            watchQuiet = quiet
+            if (quiet) continue
+            if (wasQuiet) {
+                resumedAt = now
+                mainHandler.post { scheduleHeartbeat() }
             }
             val since = judgedGapMs(now, lastHeartbeatAt.get(), resumedAt, hangActive)
             // [T-HANG-DIAG] every 30 ticks (~15s) emit a liveness ping so we

@@ -112,14 +112,12 @@ object JankDiag {
         app = application
         thread.start()
         bg = Handler(thread.looper)
-        installLooperMonitor()
         application.registerActivityLifecycleCallbacks(lifecycle)
         bg.post {
             banner()
             ResourceWatermark.pruneWatermarks(app.filesDir, Process.myPid())
             registerSystemListeners()
             bg.postDelayed(tick, WINDOW_MS)
-            bg.postDelayed(watchdog, WATCH_MS)
         }
     }
 
@@ -221,29 +219,51 @@ object JankDiag {
      * Looper message timing through the looper's Printer: two string checks and a
      * few stores per message. A message over [STALL_MS] is handed to the
      * background thread; the watchdog samples the stack while it is still running.
+     *
+     * [battery] Installed only while an activity is resumed, together with the
+     * watchdog. With a Printer set, the Looper builds two strings for every
+     * main-thread message, and the watchdog woke the process every second in
+     * the background (every 50 ms in the foreground) for as long as it lived,
+     * kept awake by the foreground services. A stall nobody sees is not jank.
      */
-    private fun installLooperMonitor() {
-        Looper.getMainLooper().setMessageLogging { line ->
-            if (line.startsWith(">>>>>")) {
-                msgSeq.incrementAndGet()
-                msgStartNs = System.nanoTime()
-            } else if (line.startsWith("<<<<<")) {
-                val start = msgStartNs
-                msgStartNs = 0L
-                if (start != 0L) {
-                    val d = System.nanoTime() - start
-                    mainBusyNs.addAndGet(d)
-                    if (d > longestMsgNs) longestMsgNs = d
-                    if (d > STALL_MS * 1_000_000) {
-                        val seq = msgSeq.get()
-                        val label = screen
-                        val s = streaming
-                        bg.post { reportStall(seq, d, label, s) }
-                    }
+    private val looperMonitor = android.util.Printer { line ->
+        if (line.startsWith(">>>>>")) {
+            msgSeq.incrementAndGet()
+            msgStartNs = System.nanoTime()
+        } else if (line.startsWith("<<<<<")) {
+            val start = msgStartNs
+            msgStartNs = 0L
+            if (start != 0L) {
+                val d = System.nanoTime() - start
+                mainBusyNs.addAndGet(d)
+                if (d > longestMsgNs) longestMsgNs = d
+                if (d > STALL_MS * 1_000_000) {
+                    val seq = msgSeq.get()
+                    val label = screen
+                    val s = streaming
+                    bg.post { reportStall(seq, d, label, s) }
                 }
             }
         }
     }
+
+    /** Main thread: the first activity resumed or the last one paused. */
+    private fun setForegroundMonitoring(on: Boolean) {
+        Looper.getMainLooper().setMessageLogging(if (on) looperMonitor else null)
+        if (!on) {
+            msgStartNs = 0L
+            return
+        }
+        bg.post {
+            if (!watchdogRunning) {
+                watchdogRunning = true
+                bg.postDelayed(watchdog, WATCH_MS)
+            }
+        }
+    }
+
+    /** Background thread only. */
+    private var watchdogRunning = false
 
     private val watchdog = object : Runnable {
         override fun run() {
@@ -257,7 +277,11 @@ object JankDiag {
                 lastStackAtNs = now
                 sampledStacks[seq] = jankStackLine(Looper.getMainLooper().thread.stackTrace)
             }
-            bg.postDelayed(this, if (resumed.get() > 0) WATCH_MS else WATCH_MS * 20)
+            if (resumed.get() > 0) {
+                bg.postDelayed(this, WATCH_MS)
+            } else {
+                watchdogRunning = false // setForegroundMonitoring starts it again
+            }
         }
     }
 
@@ -280,7 +304,7 @@ object JankDiag {
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(activity: Activity) {
-            resumed.incrementAndGet()
+            if (resumed.incrementAndGet() == 1) setForegroundMonitoring(true)
             val w = activity.window
             if (frameListeners.containsKey(w)) return
             val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> onFrame(metrics) }
@@ -294,7 +318,7 @@ object JankDiag {
         }
 
         override fun onActivityPaused(activity: Activity) {
-            resumed.decrementAndGet()
+            if (resumed.decrementAndGet() == 0) setForegroundMonitoring(false)
             val w = activity.window
             frameListeners.remove(w)?.let { runCatching { w.removeOnFrameMetricsAvailableListener(it) } }
         }
