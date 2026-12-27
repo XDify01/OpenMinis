@@ -211,11 +211,19 @@ flickers and again on one that does not:
 minis-display buffers | tee /tmp/buffers.txt
 mkdir -p /var/minis/shared/flicker && cp /run/minis/display/buffers/* /var/minis/shared/flicker/
 grep minis-wlshim /var/log/minis-display/compositor.log | tail -40 >> /var/minis/shared/flicker/buffers.txt
-minis-open /var/minis/shared/flicker/buffer-1.png   # opens a picture in the app; repeat for each
+ls /var/minis/shared/flicker/                        # buffer numbers keep counting up across starts
+minis-open /var/minis/shared/flicker/buffer-10.png  # use a number from the list above
 ```
 
-A buffer whose picture is the old black frame while labwc keeps showing it
-means the GPU's drawing never reaches that buffer. Pictures need **Linear
+On the first capture from a start that flickered, one buffer was still the
+1280x720 one labwc makes before its first resize, and labwc kept sending it
+between its 1080x2340 frames (the black flash on each key press). The host
+now keeps frames of another size than the screen off the screen once a
+right-sized frame was shown; `minis-display stats` counts them as "old-size
+frames kept off the screen" (a long run of them is shown after all, as a real
+size change). A buffer whose picture is the old black frame while it keeps
+being shown at the right size would instead mean the GPU's drawing never
+reaches that buffer. Pictures need **Linear
 buffers only** on (the default), so the app can read them.
 
 To find which part of the desktop causes it, one at a time:

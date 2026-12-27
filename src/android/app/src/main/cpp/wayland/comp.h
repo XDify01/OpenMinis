@@ -180,6 +180,12 @@ struct wlh_slot {
 	uint64_t windows; /* window attach/resize notices from the UI */
 	int32_t shown_w, shown_h; /* size of the last buffer shown */
 	const struct wlh_pool_buffer *shown_host; /* last host buffer shown (compared only) */
+	/* the last frame shown had the size the toplevel was configured with */
+	bool shown_fits;
+	/* frames of another size kept off screen after a fitting one: the
+	 * desktop sometimes sends an old buffer from before its last resize */
+	uint64_t frames_wrong_size;
+	unsigned wrong_size_run; /* in a row; after many, the new size is taken */
 	/* damage history for the copy path: buffers in the window have
 	 * unknown age, so copy the union of the last few damages */
 	struct wlh_rect damage_hist[WLH_DAMAGE_HISTORY];
