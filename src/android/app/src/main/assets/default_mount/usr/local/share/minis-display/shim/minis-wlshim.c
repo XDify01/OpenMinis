@@ -23,6 +23,14 @@
  * glFlush is turned into glFinish (MINIS_WLSHIM_FINISH=0 to turn that off):
  * the frame is complete before the compositor commits it.
  *
+ * Full redraws: wlroots redraws only what changed since a buffer was last
+ * drawn, trusting the rest of the buffer to still hold that older frame. On
+ * the phone some buffers seem to come back without it (black, with only the
+ * changed parts drawn: the "old black frame" that flickers with the
+ * desktop). So whenever a frame is drawn at all, the whole output is drawn
+ * (MINIS_WLSHIM_FULL_REDRAW=0 to turn that off). An idle desktop still draws
+ * nothing.
+ *
  * Every step logs and falls back to the stock function on failure, so the
  * worst case is the shared-memory path.
  *
@@ -56,7 +64,10 @@
 #include <wlr/render/gles2.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_buffer.h>
+#include <wlr/types/wlr_damage_ring.h>
 #include <wlr/types/wlr_linux_dmabuf_v1.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_scene.h>
 
 #include "minis-android-buffer-pool-v1-client-protocol.h"
 
@@ -67,8 +78,9 @@
  * compositor's children (terminals, apps) must not load wlroots or have
  * their glFlush turned into glFinish. */
 static const char *const switch_names[] = { "MINIS_WLSHIM", "MINIS_WLSHIM_GLES", "MINIS_WLSHIM_FINISH",
-					    "MINIS_WLSHIM_POOL" };
-static char *switch_values[4];
+					    "MINIS_WLSHIM_POOL", "MINIS_WLSHIM_DMABUF", "MINIS_WLSHIM_FULL_REDRAW" };
+#define N_SWITCHES (sizeof(switch_names) / sizeof(switch_names[0]))
+static char *switch_values[N_SWITCHES];
 
 static void strip_preload(void)
 {
@@ -99,7 +111,7 @@ static void strip_preload(void)
 
 __attribute__((constructor)) static void shim_load(void)
 {
-	for (size_t i = 0; i < sizeof(switch_names) / sizeof(switch_names[0]); i++) {
+	for (size_t i = 0; i < N_SWITCHES; i++) {
 		const char *v = getenv(switch_names[i]);
 		switch_values[i] = v ? strdup(v) : NULL;
 		unsetenv(switch_names[i]);
@@ -110,7 +122,7 @@ __attribute__((constructor)) static void shim_load(void)
 static bool env_on(const char *name, bool def)
 {
 	const char *v = NULL;
-	for (size_t i = 0; i < sizeof(switch_names) / sizeof(switch_names[0]); i++)
+	for (size_t i = 0; i < N_SWITCHES; i++)
 		if (!strcmp(switch_names[i], name))
 			v = switch_values[i];
 	if (!v || !*v)
@@ -281,11 +293,60 @@ void glFlush(void)
 		finish = shim_enabled() && env_on("MINIS_WLSHIM_FINISH", true);
 		real_flush = (void (*)(void))dlsym(RTLD_NEXT, "glFlush");
 		real_finish = (void (*)(void))dlsym(RTLD_NEXT, "glFinish");
+		if (shim_enabled())
+			fprintf(stderr, TAG "%s\n", finish && real_finish
+				? "frames finish on the GPU before they are sent (glFlush runs as glFinish)"
+				: "frames are sent without waiting for the GPU (glFlush)");
 	}
 	if (finish && real_finish)
 		real_finish();
 	else if (real_flush)
 		real_flush();
+}
+
+/* ----------------------------------------------------- full redraws */
+
+/* Called by the compositor (labwc calls one or the other) for each output
+ * frame. With some damage pending, mark the whole output damaged, so the
+ * frame is drawn in full into whatever buffer comes next. Only for outputs
+ * of the shim's renderer: that is where buffers can come back stale. */
+static bool full_redraw(struct wlr_scene_output *so)
+{
+	static int on = -1;
+	if (on < 0) {
+		on = shim_enabled() && env_on("MINIS_WLSHIM_FULL_REDRAW", true);
+		if (shim_enabled())
+			fprintf(stderr, TAG "%s\n", on ? "whole output drawn on every frame that changes"
+				: "only the changed parts of a frame are drawn (MINIS_WLSHIM_FULL_REDRAW=0)");
+	}
+	if (!on || !so || !shim_renderer || so->output->renderer != shim_renderer)
+		return false;
+	if (pixman_region32_not_empty(&so->damage_ring.current))
+		wlr_damage_ring_add_whole(&so->damage_ring);
+	return true;
+}
+
+typedef bool (*scene_commit_fn)(struct wlr_scene_output *, const struct wlr_scene_output_state_options *);
+typedef bool (*scene_build_fn)(struct wlr_scene_output *, struct wlr_output_state *,
+	const struct wlr_scene_output_state_options *);
+
+bool wlr_scene_output_commit(struct wlr_scene_output *so, const struct wlr_scene_output_state_options *options)
+{
+	static scene_commit_fn real;
+	if (!real)
+		real = (scene_commit_fn)dlsym(RTLD_NEXT, "wlr_scene_output_commit");
+	full_redraw(so);
+	return real ? real(so, options) : false;
+}
+
+bool wlr_scene_output_build_state(struct wlr_scene_output *so, struct wlr_output_state *state,
+	const struct wlr_scene_output_state_options *options)
+{
+	static scene_build_fn real;
+	if (!real)
+		real = (scene_build_fn)dlsym(RTLD_NEXT, "wlr_scene_output_build_state");
+	full_redraw(so);
+	return real ? real(so, state, options) : false;
 }
 
 /* ------------------------------------------------------- pool client */

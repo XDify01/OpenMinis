@@ -593,6 +593,12 @@ start_compositor() {
         if [ "$mode" = zero-copy ]; then
             export LD_PRELOAD=$LIBDIR/libminis-wlshim.so${LD_PRELOAD:+:$LD_PRELOAD}
             export MINIS_WLSHIM=1
+            # The shim draws the whole output on every frame that changes
+            # (some buffers come back without their old picture);
+            # `touch /var/lib/minis-display/partial-redraw` turns that off.
+            if [ -e "$STATE/partial-redraw" ]; then
+                export MINIS_WLSHIM_FULL_REDRAW=0
+            fi
             # No WLR_RENDERER: the shim makes the GLES2 renderer itself, and
             # if that fails wlroots picks pixman on its own.
             unset WLR_RENDERER
