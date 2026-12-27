@@ -73,7 +73,7 @@ class HangBackgroundFreezeTest {
         val flag = watch.indexOf("val bg = backgrounded")
         val gap = watch.indexOf("val since = judgedGapMs(now, lastHeartbeatAt.get(), resumedAt, hangActive)")
         assertTrue(flag in 0 until gap)
-        val suspended = watch.indexOf("if (tickGap > WATCHDOG_SUSPENDED_MS) {")
+        val suspended = watch.indexOf("if (tickGap > tickMs + WATCHDOG_SUSPENDED_MS) {")
         assertTrue("the resume point is taken before the gap is judged", suspended in 0 until gap)
         assertTrue(watch.contains("notAHangReason(since, bg, ::visibleNow)"))
     }
@@ -93,5 +93,21 @@ class HangBackgroundFreezeTest {
         val flip = obs.indexOf("backgrounded = !fg")
         assertTrue(reset in 0 until flip)
         assertTrue("lifecycle observers run on the main thread", obs.contains("mainHandler.post {"))
+    }
+
+    @Test
+    fun `in the background the watchdog judges nothing, ticks slowly and stops the heartbeat`() {
+        val watch = src.substringAfter("private fun watchLoop()").substringBefore("private fun writeStallSample(")
+        assertTrue(watch.contains("val tickMs = if (watchQuiet) BACKGROUND_TICK_MS else WATCH_TICK_MS"))
+        val quiet = watch.indexOf("val quiet = !hangActive && bg && !visibleNow()")
+        val gap = watch.indexOf("val since = judgedGapMs(now, lastHeartbeatAt.get(), resumedAt, hangActive)")
+        assertTrue("the quiet check comes before any gap is judged", quiet in 0 until gap)
+        // Back on screen: measured from the resume, and the heartbeat starts again.
+        val resume = watch.substringAfter("if (wasQuiet) {").substringBefore("}")
+        assertTrue(resume.contains("resumedAt = now") && resume.contains("scheduleHeartbeat()"))
+        val beat = src.substringAfter("private val heartbeat = Runnable {").substringBefore("private fun watchLoop()")
+        assertTrue(beat.contains("if (!watchQuiet) scheduleHeartbeat()"))
+        val obs = src.substringAfter("private fun observeProcessLifecycle()").substringBefore("/** Start the watchdog.")
+        assertTrue("coming back to the foreground restarts it", obs.contains("if (fg) scheduleHeartbeat()"))
     }
 }
