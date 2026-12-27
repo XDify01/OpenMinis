@@ -372,12 +372,12 @@ try_vk_way() {
 # addr2line when it is there (binutils). Return addresses point just past
 # the call, so they are looked up one byte earlier.
 symbolize_crash() {
-    local from=$1 line path off ret fn
+    local from=$1 log=${2:-$VKCHECK_LOG} line path off ret fn
     command -v addr2line >/dev/null 2>&1 || {
-        echo "crashtrace: (install binutils for function names: pacman -S binutils)" >>"$VKCHECK_LOG"
+        echo "crashtrace: (install binutils for function names: pacman -S binutils)" >>"$log"
         return 0
     }
-    tail -n +"$((from + 1))" "$VKCHECK_LOG" |
+    tail -n +"$((from + 1))" "$log" |
         grep -E '^crashtrace: (pc|return address \(lr\)|frame [0-9]+) 0x[0-9a-f]+ = /.* \+ 0x[0-9a-f]+$' |
         while IFS= read -r line; do
             path=$(guest_path "$(printf '%s' "${line#* = }" | sed 's/ + 0x[0-9a-f]*$//')") || continue
@@ -385,7 +385,7 @@ symbolize_crash() {
             case "$line" in crashtrace:\ pc\ *) ret=0 ;; *) ret=1 ;; esac
             fn=$(addr2line -f -C -e "$path" "$(printf '0x%x' $((off - ret)))" 2>/dev/null | head -1)
             printf 'crashtrace:   %s -> %s\n' "${line#crashtrace: }" "${fn:-?}"
-        done >>"$VKCHECK_LOG"
+        done >>"$log"
 }
 
 # /proc/self/maps in the sandbox shows Android's paths
@@ -593,6 +593,12 @@ start_compositor() {
         export WLR_WL_OUTPUTS=$MINIS_DISPLAY_OUTPUTS
         export WLR_NO_HARDWARE_CURSORS=1
         export WLR_LIBINPUT_NO_DEVICES=1
+        # A compositor crash is reported in compositor.log with the
+        # functions involved (the library leaves the desktop's apps alone).
+        if [ -f "$LIBDIR/libminis-crashtrace.so" ]; then
+            export LD_PRELOAD=$LIBDIR/libminis-crashtrace.so${LD_PRELOAD:+:$LD_PRELOAD}
+            export MINIS_CRASHTRACE_STRIP=1
+        fi
         if [ "$mode" = zero-copy ]; then
             export LD_PRELOAD=$LIBDIR/libminis-wlshim.so${LD_PRELOAD:+:$LD_PRELOAD}
             export MINIS_WLSHIM=1
@@ -686,6 +692,8 @@ cmd_run() {
     fi
     log "starting $MINIS_DISPLAY_COMPOSITOR ($mode, scale $MINIS_DISPLAY_SCALE, $MINIS_DISPLAY_OUTPUTS output(s))"
     echo "=== $(date) $MINIS_DISPLAY_COMPOSITOR $mode" >>"$LOG_DIR/compositor.log"
+    local log_mark
+    log_mark=$(wc -l < "$LOG_DIR/compositor.log" 2>/dev/null || echo 0)
     local started stamp=$RUNTIME/.minis-desktop-start
     started=$(date +%s)
     touch "$stamp"
@@ -726,6 +734,12 @@ cmd_run() {
     local code=$?
     COMP_PID=
     [ -n "$HELPER_PID" ] && kill "$HELPER_PID" 2>/dev/null
+    if [ "$code" -gt 128 ]; then
+        # the crash report from libminis-crashtrace, with function names
+        symbolize_crash "$log_mark" "$LOG_DIR/compositor.log"
+        tail -n +"$((log_mark + 1))" "$LOG_DIR/compositor.log" | grep '^crashtrace:   ' | head -n 12 >&2
+        log "the compositor crashed (exit $code); the report is in $LOG_DIR/compositor.log (lines starting with crashtrace)"
+    fi
     # A zero-copy compositor that dies within a minute is treated like a
     # failed start, so the next start uses shared memory.
     if [ "$mode" = zero-copy ] && [ "$code" -ne 0 ] && [ $(( $(date +%s) - started )) -lt 60 ]; then

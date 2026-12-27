@@ -185,7 +185,16 @@ struct wlh_slot {
 	/* frames of another size kept off screen after a fitting one: the
 	 * desktop sometimes sends an old buffer from before its last resize */
 	uint64_t frames_wrong_size;
-	unsigned wrong_size_run; /* in a row; after many, the new size is taken */
+	unsigned wrong_size_run; /* in a row; after a few, the new size is taken */
+	int32_t good_w, good_h; /* logical size of the last fitting frame shown */
+	int32_t kept_w, kept_h, kept_cfg_w, kept_cfg_h; /* the last frame kept off, and the configure then */
+	/* the last commits of the slot's toplevel, for minis-display buffers */
+	struct wlh_commit_note {
+		unsigned host_id; /* 0: not a host buffer */
+		int32_t w, h, cfg_w, cfg_h;
+		char what; /* 's' shown, 'k' kept off, 'r' refused/dropped */
+	} commit_log[48];
+	unsigned commit_log_next;
 	/* damage history for the copy path: buffers in the window have
 	 * unknown age, so copy the union of the last few damages */
 	struct wlh_rect damage_hist[WLH_DAMAGE_HISTORY];

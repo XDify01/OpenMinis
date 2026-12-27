@@ -319,8 +319,42 @@ static void handler(int sig, siginfo_t *si, void *uc)
 	raise(sig);
 }
 
+/* MINIS_CRASHTRACE_STRIP=1: watch only this process, not the programs it
+ * starts (the desktop's terminals and apps): take this library out of
+ * LD_PRELOAD again. */
+static void strip_self(void)
+{
+	const char *flag = getenv("MINIS_CRASHTRACE_STRIP");
+	if (!flag || strcmp(flag, "1") != 0)
+		return;
+	unsetenv("MINIS_CRASHTRACE_STRIP");
+	const char *pre = getenv("LD_PRELOAD");
+	if (!pre)
+		return;
+	char *copy = strdup(pre), *out = calloc(1, strlen(pre) + 1), *save = NULL;
+	if (!copy || !out) {
+		free(copy);
+		free(out);
+		return;
+	}
+	for (char *tok = strtok_r(copy, ": ", &save); tok; tok = strtok_r(NULL, ": ", &save)) {
+		if (strstr(tok, "libminis-crashtrace"))
+			continue;
+		if (*out)
+			strcat(out, ":");
+		strcat(out, tok);
+	}
+	if (*out)
+		setenv("LD_PRELOAD", out, 1);
+	else
+		unsetenv("LD_PRELOAD");
+	free(copy);
+	free(out);
+}
+
 __attribute__((constructor)) static void crashtrace_init(void)
 {
+	strip_self();
 	const char *path = getenv("MINIS_CRASHTRACE_LOG");
 	if (path && *path) {
 		log_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
