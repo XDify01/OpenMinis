@@ -199,6 +199,25 @@ If it still flickers with full redraws, the GPU's drawing does not reach the
 buffer in time; turn off **Linear buffers only** in the desktop settings and
 try again, and send the stats and the `minis-wlshim` lines.
 
+### Capturing a start that flickers
+
+The flicker shows on some desktop starts and lasts until the desktop is
+stopped. `minis-display buffers` lists every buffer the desktop draws into
+(size, when it was made, how often it was shown, which one is on screen) and
+saves a small picture of what each holds now. Run it on a start that
+flickers and again on one that does not:
+
+```
+minis-display buffers | tee /tmp/buffers.txt
+mkdir -p /var/minis/shared/flicker && cp /run/minis/display/buffers/* /var/minis/shared/flicker/
+grep minis-wlshim /var/log/minis-display/compositor.log | tail -40 >> /var/minis/shared/flicker/buffers.txt
+minis-open /var/minis/shared/flicker/buffer-1.png   # opens a picture in the app; repeat for each
+```
+
+A buffer whose picture is the old black frame while labwc keeps showing it
+means the GPU's drawing never reaches that buffer. Pictures need **Linear
+buffers only** on (the default), so the app can read them.
+
 To find which part of the desktop causes it, one at a time:
 
 ```

@@ -35,6 +35,7 @@ void wlh_pool_buffer_unref(struct wlh_pool_buffer *pb)
 		return;
 	struct wlh_comp *comp = pb->comp;
 	wl_link_remove(&pb->link);
+	comp->pool_freed++;
 	if (comp->platform->ops->free_host)
 		comp->platform->ops->free_host(comp->platform->data, &pb->desc);
 	free(pb);
@@ -167,6 +168,9 @@ static void pool_allocate(struct wl_object *o, union wl_arg *a)
 	pb->comp = comp;
 	pb->obj = bo;
 	pb->refs = 1;
+	pb->id = ++comp->pool_made;
+	pb->client = o->client->index;
+	pb->made_at = comp->frames_shown;
 	bo->data = pb;
 	wl_link_insert(&comp->pool_buffers, &pb->link);
 	for (int i = 0; i < pb->desc.n_planes; i++)

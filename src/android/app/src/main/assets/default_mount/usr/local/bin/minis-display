@@ -16,6 +16,9 @@
 #   minis-display status         state as JSON
 #   minis-display logs           recent output of the desktop session and the
 #                                tail of its log files
+#   minis-display stats          frame counters of the host (run twice)
+#   minis-display buffers        list the desktop's buffers and save a small
+#                                picture of each in /run/minis/display/buffers
 #   minis-display env            print exports to run an app from a terminal:
 #                                  eval "$(minis-display env)"; foot &
 #   minis-display test           run the spike checks (S1-S7) and write a report
@@ -867,7 +870,7 @@ case "$sub" in
     vkcube) cmd_vkcube "$@" ;;
     build-gpu) cmd_build_gpu "$@" ;;
     logs) cmd_logs "$@" ;;
-    status|start|stop|open|stats) exec minis-display-ctl "$sub" "$@" ;;
-    -h|--help|help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//' ;;
+    status|start|stop|open|stats|buffers) exec minis-display-ctl "$sub" "$@" ;;
+    -h|--help|help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command '$sub' (minis-display help)" ;;
 esac

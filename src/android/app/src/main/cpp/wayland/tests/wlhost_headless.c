@@ -50,7 +50,8 @@ static void *vsync_thread(void *arg)
 /* Commands on stdin, one per line, for scripted input tests:
  *   motion X Y | rel DX DY | button CODE 0/1 | axis AXIS VALUE DISCRETE120 | frame
  *   key EVDEV 0/1 | touch ACTION ID X Y | type TEXT (evdev keys for a-z, space)
- *   commit TEXT | clip TEXT | resize W H | scale SCALE120 | hide | show | stats | dump PATH */
+ *   commit TEXT | clip TEXT | resize W H | scale SCALE120 | hide | show | stats | dump PATH
+ *   buffers DIR (host buffer list and pictures) */
 static const char *dump_path;
 static void *stdin_thread(void *arg)
 {
@@ -145,6 +146,9 @@ static void *stdin_thread(void *arg)
 			wlh_comp_stats_text(&comp, st, sizeof(st));
 			fprintf(stderr, "[headless] %s", st);
 			c = wlh_cmd_new(WLH_CMD_DUMP_STATS);
+		} else if (sscanf(line, "buffers %899s", text) == 1) {
+			c = wlh_cmd_new(WLH_CMD_DUMP_BUFFERS);
+			c->text = strdup(text);
 		} else if (sscanf(line, "dump %899s", text) == 1) {
 			wlh_headless_write_ppm(&hl, 0, text);
 			fprintf(stderr, "[headless] wrote %s\n", text);

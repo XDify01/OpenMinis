@@ -539,6 +539,19 @@ JNIEXPORT void JNICALL FN(nativeReloadKeymap)(JNIEnv *env, jobject self, jlong p
 	post(ptr, wlh_cmd_new(WLH_CMD_KEYMAP_RELOAD));
 }
 
+JNIEXPORT void JNICALL FN(nativeDumpBuffers)(JNIEnv *env, jobject self, jlong ptr, jstring dir)
+{
+	(void)self;
+	struct wlh_cmd *c = wlh_cmd_new(WLH_CMD_DUMP_BUFFERS);
+	if (!c)
+		return;
+	const char *d = (*env)->GetStringUTFChars(env, dir, NULL);
+	c->text = d ? strdup(d) : NULL;
+	if (d)
+		(*env)->ReleaseStringUTFChars(env, dir, d);
+	post(ptr, c);
+}
+
 JNIEXPORT void JNICALL FN(nativeDumpStats)(JNIEnv *env, jobject self, jlong ptr)
 {
 	(void)env;
