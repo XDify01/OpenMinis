@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -202,6 +203,33 @@ class TerminalSession internal constructor(
     private var sawOutput = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Every byte bound for the PTY, in the order [sendRawBytes] was called.
+     *
+     * Writes used to run as one `scope.launch` each, and coroutines on
+     * Dispatchers.IO finish in no set order. Termux's soft-keyboard
+     * InputConnection commits pasted text one code point at a time, so a
+     * paste became dozens of racing writes and reached the shell scrambled
+     * ("git config" arrived as "gto icnfig"). One consumer draining one
+     * queue keeps the order; [sendRawBytes] only enqueues, so it never
+     * blocks the caller (usually the main thread).
+     */
+    private val inputQueue = Channel<ByteArray>(Channel.UNLIMITED)
+
+    @Suppress("unused")
+    private val inputWriter: Job = scope.launch {
+        for (bytes in inputQueue) {
+            try {
+                writeInput(bytes)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Keep the writer alive: one failed write must not drop every later key.
+                Log.w(TAG, "writeInput failed", e)
+            }
+        }
+    }
+
     @Volatile private var cols: Int = DEFAULT_COLS
     @Volatile private var rows: Int = DEFAULT_ROWS
 
@@ -271,7 +299,8 @@ class TerminalSession internal constructor(
 
                 if (sessionId != null) {
                     kotlinx.coroutines.delay(300)
-                    writeInput("cd /var/minis && clear\n".toByteArray())
+                    // Through the queue too, so keys typed during the wait cannot cut into it.
+                    inputQueue.trySend("cd /var/minis && clear\n".toByteArray())
                 }
                 // Closed during the wait above: stop() already took the fd.
                 if (attempt.get() != mine) return@launch
@@ -438,7 +467,8 @@ class TerminalSession internal constructor(
             }
             return
         }
-        scope.launch { writeInput(bytes) }
+        // Ordered: see [inputQueue]. UNLIMITED capacity, so this never fails while the session lives.
+        inputQueue.trySend(bytes)
     }
 
     /**
